@@ -7,10 +7,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 
 import static com.example.marblefadegolem.entity.GolemBoss.*;
-import static com.example.marblefadegolem.entity.BarrageFormation.*;
 
 /** MarbleFade on the ground: run the hunted one down and slam them. Leaps are LeapSlamGoal's. */
 final class HuntGoal extends Goal {
+    static final double HUNT_SPRINT_BEYOND = 8.0;
+
     private final GolemBoss boss;
 
     HuntGoal(GolemBoss boss) {
@@ -20,7 +21,7 @@ final class HuntGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return this.boss.isEnraged() && this.boss.huntTarget != null;
+        return this.boss.isEnraged() && this.boss.hunt.huntTarget != null;
     }
 
     @Override
@@ -40,9 +41,9 @@ final class HuntGoal extends Goal {
     @Override
     public void tick() {
         GolemBoss self = this.boss;
-        LivingEntity prey = self.huntTarget;
-        if (self.castTick > 0 && self.slamTick == 0 && !self.volley.isEmpty()) {
-            LivingEntity mark = self.volley.get(0);
+        LivingEntity prey = self.hunt.huntTarget;
+        if (self.spears.castTick > 0 && self.slam.slamTick == 0 && !self.spears.volley.isEmpty()) {
+            LivingEntity mark = self.spears.volley.get(0);
             self.getNavigation().stop();
             self.setSynced(DATA_RUNNING, false);
             self.getLookControl().setLookAt(mark, 30.0F, 80.0F);
@@ -52,7 +53,7 @@ final class HuntGoal extends Goal {
             self.yBodyRot = yaw;
             return;
         }
-        if (prey == null || self.slamTick > 0 || self.castTick > 0) {
+        if (prey == null || self.slam.slamTick > 0 || self.spears.castTick > 0) {
             self.getNavigation().stop();
             self.setSynced(DATA_RUNNING, false);
             return;
@@ -75,8 +76,8 @@ final class HuntGoal extends Goal {
                 * Mth.RAD_TO_DEG) - 90.0F;
         self.setYRot(yaw);
         self.yBodyRot = yaw;
-        if (!self.nextJump && self.huntAttacks < HUNT_ATTACKS) {
-            self.startSlam();
+        if (!self.hunt.nextJump && self.hunt.huntAttacks < HUNT_ATTACKS) {
+            self.slam.startSlam();
         }
     }
 }

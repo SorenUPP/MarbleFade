@@ -13,6 +13,12 @@ import static com.example.marblefadegolem.entity.BarrageFormation.*;
 
 /** Ember's movement and attack: stay close to the Glacier and throw bolts from there. */
 final class GuardGlacierGoal extends Goal {
+    /** From the start of one charge to the next. */
+    static final int CAST_COOLDOWN = 120;
+    /** Further than this from Glacier and Ember goes back. */
+    static final double GUARD_DISTANCE = 5.0;
+    static final double RETREAT_RANGE = 10.0;
+
     private final GolemBoss boss;
 
     @Nullable
@@ -72,7 +78,7 @@ final class GuardGlacierGoal extends Goal {
         LivingEntity target = self.getTarget();
         boolean sees = target != null && self.getSensing().hasLineOfSight(target);
 
-        LivingEntity threat = self.nearestAggressor();
+        LivingEntity threat = self.threats.nearestAggressor();
         if (threat != null && self.distanceTo(threat) < RETREAT_RANGE) {
             self.getNavigation().stop();
             float yaw = (float) (Mth.atan2(threat.getZ() - self.getZ(), threat.getX() - self.getX())
@@ -82,7 +88,7 @@ final class GuardGlacierGoal extends Goal {
             if (self.canStepBack()) {
                 ((BackpedalControl) self.getMoveControl()).backpedal(0.9);
             }
-        } else if (self.castTick > 0) {
+        } else if (self.spears.castTick > 0) {
             self.getNavigation().stop();
         } else if (this.glacier != null) {
             if (self.distanceTo(this.glacier) > GUARD_DISTANCE) {
@@ -106,12 +112,12 @@ final class GuardGlacierGoal extends Goal {
             self.setYRot(yaw);
             self.yBodyRot = yaw;
         }
-        if (self.castCooldown == 0) {
-            List<LivingEntity> targets = self.pickVolley();
+        if (self.spears.castCooldown == 0) {
+            List<LivingEntity> targets = self.spears.pickVolley();
             if (!targets.isEmpty()) {
-                self.aimVolley(targets);
-                self.castCooldown = CAST_COOLDOWN;
-                self.castTick = 1;
+                self.spears.aimVolley(targets);
+                self.spears.castCooldown = CAST_COOLDOWN;
+                self.spears.castTick = 1;
                 self.level().broadcastEntityEvent(self, CAST_EVENT);
             }
         }

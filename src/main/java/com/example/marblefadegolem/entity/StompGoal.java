@@ -13,6 +13,18 @@ import static com.example.marblefadegolem.entity.BarrageFormation.*;
 
 /** Dash in, stomp, swing round sideways, stomp again. */
 final class StompGoal extends Goal {
+    /** The second one skips this much of the charge. */
+    static final int STOMP_SECOND_START = 12;
+    /** Ticks held after each landing. */
+    static final int STOMP_AFTER = 8;
+    /** At most. */
+    static final int STOMP_DASH_TICKS = 20;
+    /** At most. */
+    static final int STOMP_SIDE_TICKS = 12;
+    /** Before the first dash. */
+    static final int STOMP_WINDUP = 8;
+    static final double STOMP_MAX_RANGE = 20.0;
+
     private final GolemBoss boss;
 
     private static final int LUNGE = 0;
@@ -35,7 +47,7 @@ final class StompGoal extends Goal {
         GolemBoss self = this.boss;
         LivingEntity target = self.getTarget();
         return self.isGlacier() && !self.isEnraged() && self.getTransformTicks() == 0 && self.stompCooldown == 0
-                && self.slamTick == 0 && self.swipeTick == 0 && !self.marked && self.onGround()
+                && self.slam.slamTick == 0 && self.swipe.swipeTick == 0 && !self.tether.marked && self.onGround()
                 && target != null && self.canHoldTether(target) && self.distanceTo(target) <= STOMP_MAX_RANGE
                 && self.hasLineOfSight(target);
     }
@@ -106,7 +118,7 @@ final class StompGoal extends Goal {
         } else {
             self.setSynced(DATA_STOMP, this.tick);
             if (this.tick == STOMP_IMPACT) {
-                self.stompImpact((ServerLevel) self.level());
+                self.stomp.stompImpact((ServerLevel) self.level());
             } else if (this.tick >= STOMP_IMPACT + STOMP_AFTER) {
                 if (this.step == SECOND || target == null) {
                     this.done = true;

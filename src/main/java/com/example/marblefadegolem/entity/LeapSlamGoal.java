@@ -13,6 +13,20 @@ import static com.example.marblefadegolem.entity.BarrageFormation.*;
 
 /** With more than one enemy around: run back from them, leap, and slam down among them. */
 final class LeapSlamGoal extends Goal {
+    static final int LEAP_COOLDOWN = 60;
+    /** The run back and leap into a crowd. */
+    static final int GROUP_LEAP_COOLDOWN = 200;
+    static final int LEAP_MIN_ENEMIES = 2;
+    /** How far it runs back before jumping. */
+    static final double LEAP_BACK_OFF = 9.0;
+    static final double LEAP_MAX_DISTANCE = 22.0;
+    /** At most. */
+    static final int LEAP_SPRINT_TICKS = 30;
+    /** Upwards, peaks around six blocks. */
+    static final double LEAP_JUMP_SPEED = 1.1;
+    /** How long that jump lasts on flat ground. */
+    static final int LEAP_AIR_TICKS = 25;
+
     private final GolemBoss boss;
 
     private int ticks;
@@ -31,10 +45,10 @@ final class LeapSlamGoal extends Goal {
     @Override
     public boolean canUse() {
         GolemBoss self = this.boss;
-        return self.isEnraged() && self.huntTarget != null && self.leapCooldown == 0 && self.slamTick == 0
-                && self.castTick == 0
-                && self.huntAttacks < HUNT_ATTACKS && self.onGround() && self.distanceTo(self.huntTarget) <= LEAP_MAX_DISTANCE
-                && (self.nextJump || this.crowded());
+        return self.isEnraged() && self.hunt.huntTarget != null && self.leapCooldown == 0 && self.slam.slamTick == 0
+                && self.spears.castTick == 0
+                && self.hunt.huntAttacks < HUNT_ATTACKS && self.onGround() && self.distanceTo(self.hunt.huntTarget) <= LEAP_MAX_DISTANCE
+                && (self.hunt.nextJump || this.crowded());
     }
 
     @Override
@@ -65,9 +79,9 @@ final class LeapSlamGoal extends Goal {
         GolemBoss self = this.boss;
         this.ticks = 0;
         this.atCrowd = this.crowded();
-        this.aim = this.atCrowd ? middle(self.leapEnemies()) : self.huntTarget.position();
+        this.aim = this.atCrowd ? middle(self.leapEnemies()) : self.hunt.huntTarget.position();
         self.leapCooldown = LEAP_COOLDOWN;
-        if (!this.atCrowd && self.distanceTo(self.huntTarget) > 6.0F) {
+        if (!this.atCrowd && self.distanceTo(self.hunt.huntTarget) > 6.0F) {
             this.jump();
             return;
         }
@@ -98,8 +112,8 @@ final class LeapSlamGoal extends Goal {
         if (self.getLeapPhase() == LEAP_SPRINT) {
             if (this.atCrowd && !enemies.isEmpty()) {
                 this.aim = middle(enemies);
-            } else if (!this.atCrowd && self.huntTarget != null) {
-                this.aim = self.huntTarget.position();
+            } else if (!this.atCrowd && self.hunt.huntTarget != null) {
+                this.aim = self.hunt.huntTarget.position();
             }
             if (this.ticks % 4 == 0) {
                 self.playSound(SoundEvents.RAVAGER_STEP, 1.5F, 0.8F);
@@ -140,10 +154,10 @@ final class LeapSlamGoal extends Goal {
         GolemBoss self = this.boss;
         self.setDeltaMovement(Vec3.ZERO);
         self.setSynced(DATA_LEAP, LEAP_NONE);
-        self.slamTick = SLAM_IMPACT_TICK - LEAP_SWING_TICKS;
-        self.leapSlam = true;
-        self.slamCooldown = SLAM_COOLDOWN;
-        self.markedSlam = false;
+        self.slam.slamTick = SLAM_IMPACT_TICK - LEAP_SWING_TICKS;
+        self.slam.leapSlam = true;
+        self.slam.slamCooldown = SLAM_COOLDOWN;
+        self.slam.markedSlam = false;
         self.level().broadcastEntityEvent(self, LEAP_LAND_EVENT);
     }
 

@@ -14,6 +14,17 @@ import static com.example.marblefadegolem.entity.GolemBoss.*;
 import static com.example.marblefadegolem.entity.BarrageFormation.*;
 
 final class BarrageGoal extends Goal {
+    static final int BARRAGE_END = BARRAGE_THROW + BARRAGE_SPEARS * BARRAGE_INTERVAL + 10;
+    /** About ten blocks. */
+    static final double BARRAGE_JUMP_SPEED = 1.38;
+    static final double BARRAGE_RANGE = 48.0;
+    /** How far off it gets before jumping, to aim on a slant. */
+    static final double BARRAGE_DISTANCE = 20.0;
+    /** At most, if there's nowhere to go. */
+    static final int BARRAGE_RETREAT_TICKS = 70;
+    /** 40 seconds. */
+    static final int BARRAGE_COOLDOWN = 800;
+
     private final GolemBoss boss;
 
     private int tick;
@@ -29,9 +40,9 @@ final class BarrageGoal extends Goal {
     @Override
     public boolean canUse() {
         GolemBoss self = this.boss;
-        return self.isEnraged() && self.barrageCooldown == 0 && self.slamTick == 0 && self.castTick == 0
+        return self.isEnraged() && self.barrageCooldown == 0 && self.slam.slamTick == 0 && self.spears.castTick == 0
                 && self.getLeapPhase() == LEAP_NONE && self.onGround()
-                && !self.preyWithin(BARRAGE_RANGE).isEmpty();
+                && !self.hunt.preyWithin(BARRAGE_RANGE).isEmpty();
     }
 
     @Override
@@ -64,7 +75,7 @@ final class BarrageGoal extends Goal {
         this.boss.setSynced(DATA_BARRAGE, 0);
         this.boss.setSynced(DATA_RUNNING, false);
         this.boss.setNoGravity(false);
-        this.boss.huntIdleTicks = 0;
+        this.boss.hunt.huntIdleTicks = 0;
     }
 
     /**
@@ -75,7 +86,7 @@ final class BarrageGoal extends Goal {
     @Override
     public void tick() {
         GolemBoss self = this.boss;
-        List<LivingEntity> prey = self.preyWithin(BARRAGE_RANGE);
+        List<LivingEntity> prey = self.hunt.preyWithin(BARRAGE_RANGE);
         prey.sort(Comparator.comparingDouble(self::distanceToSqr));
         if (this.retreating) {
             this.retreat(prey);
@@ -190,7 +201,7 @@ final class BarrageGoal extends Goal {
         }
         List<LivingEntity> alive = this.targets.stream().filter(self::canHoldTether).toList();
         if (!alive.isEmpty()) {
-            self.rainSpear(index, alive);
+            self.barrage.rainSpear(index, alive);
         }
     }
 }

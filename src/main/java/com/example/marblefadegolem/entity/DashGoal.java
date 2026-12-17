@@ -14,6 +14,15 @@ import static com.example.marblefadegolem.entity.GolemBoss.*;
 import static com.example.marblefadegolem.entity.BarrageFormation.*;
 
 final class DashGoal extends Goal {
+    /** 5 seconds. */
+    static final int GAP_DASH_COOLDOWN = 100;
+    static final int DASH_WINDUP = 8;
+    /** At most, after winding up. */
+    static final int DASH_TICKS = 30;
+    static final int DASH_RECOVER = 10;
+    static final double DASH_PUSH = 4.0;
+    static final double DASH_LIFT = 0.6;
+
     private final GolemBoss boss;
 
     private int tick;
@@ -29,13 +38,13 @@ final class DashGoal extends Goal {
     @Override
     public boolean canUse() {
         GolemBoss self = this.boss;
-        if (!self.isEnraged() || self.slamTick > 0 || self.getLeapPhase() != LEAP_NONE
+        if (!self.isEnraged() || self.slam.slamTick > 0 || self.getLeapPhase() != LEAP_NONE
                 || self.getBarrageTick() > 0) {
             return false;
         }
         boolean missed = self.dashTarget != null && self.canHoldTether(self.dashTarget)
                 && self.distanceTo(self.dashTarget) <= DASH_RANGE;
-        return missed || self.worthDashingTo(self.huntTarget);
+        return missed || self.worthDashingTo(self.hunt.huntTarget);
     }
 
     @Override
@@ -62,7 +71,7 @@ final class DashGoal extends Goal {
         this.tick = 0;
         this.recover = 0;
         this.target = self.dashTarget != null && self.canHoldTether(self.dashTarget)
-                && self.distanceTo(self.dashTarget) <= DASH_RANGE ? self.dashTarget : self.huntTarget;
+                && self.distanceTo(self.dashTarget) <= DASH_RANGE ? self.dashTarget : self.hunt.huntTarget;
         self.dashTarget = null;
         self.gapDashCooldown = GAP_DASH_COOLDOWN;
         self.getNavigation().stop();
@@ -73,7 +82,7 @@ final class DashGoal extends Goal {
     @Override
     public void stop() {
         this.boss.setSynced(DATA_DASH, false);
-        this.boss.huntIdleTicks = 0;
+        this.boss.hunt.huntIdleTicks = 0;
     }
 
     /**
