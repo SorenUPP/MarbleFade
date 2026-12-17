@@ -2,12 +2,13 @@
 
 Run from the project folder after editing the model:
     python tools/convert_bbmodel.py "evil golem .bbmodel"
+    python tools/convert_bbmodel.py chainedgolem.bbmodel chainedgolem
 
-Writes assets/marblefadegolem/geo/glacier.json (geometry) and textures/entity/glacier.png
-(all model textures packed into one atlas),
-plus glacier_glow.png (the bright cyan eye pixels). Needs only the Python standard library.
+Writes assets/marblefadegolem/geo/<name>.json (geometry) and textures/entity/<name>.png
+(all model textures packed into one atlas), plus <name>_glow.png (the bright cyan pixels).
+The name is glacier unless given. Needs only the Python standard library.
 """
-import base64, json, math, struct, sys, zlib
+import base64, colorsys, json, math, struct, sys, zlib
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parent.parent / "src/main/resources/assets/marblefadegolem"
@@ -15,10 +16,14 @@ ATLAS = 256
 
 # Blockbench group name -> animated part. Everything else is part of the body.
 GROUP_PARTS = {"group5": "head", "group3": "right_arm", "group2": "left_arm",
-               "group7": "right_leg", "group8": "left_leg"}
+               "group7": "right_leg", "group8": "left_leg",
+               "head": "head", "right_arm": "right_arm", "left_arm": "left_arm",
+               "right_leg": "right_leg", "left_leg": "left_leg", "pupils": "pupils",
+               "back_shard": "back_shard"}
 # Joint of each part, in Blockbench coordinates
 PIVOTS = {"body": (0, 25, -1.5), "head": (0, 49, -2.5), "right_arm": (11, 46, -1.5),
-          "left_arm": (-11, 46, -1.5), "right_leg": (5, 25, -2), "left_leg": (-5, 25, -2)}
+          "left_arm": (-11, 46, -1.5), "right_leg": (5, 25, -2), "left_leg": (-5, 25, -2),
+          "pupils": (0, 49, -2.5), "back_shard": (0, 25, -1.5)}
 
 
 def read_png(data):
@@ -99,7 +104,7 @@ def corners(face, a, b):
     }[face]
 
 
-def main(source):
+def main(source, name="glacier"):
     model = json.loads(Path(source).read_text(encoding="utf-8"))
     groups = {g["uuid"]: g for g in model.get("groups", [])}
     elements = {e["uuid"]: e for e in model["elements"]}
@@ -108,18 +113,23 @@ def main(source):
     used = sorted({f["texture"] for e in elements.values() for f in e["faces"].values()
                    if f.get("texture") is not None})
     images = {i: read_png(base64.b64decode(model["textures"][i]["source"].split(",", 1)[1])) for i in used}
-    atlas = [[b"\0\0\0\0"] * ATLAS for _ in range(ATLAS)]
-    offsets, x, y, shelf = {}, 0, 0, 0
-    for i in sorted(used, key=lambda i: -images[i][1]):
+    for size in (ATLAS, ATLAS * 2):
+        offsets, x, y, shelf = {}, 0, 0, 0
+        for i in sorted(used, key=lambda i: -images[i][1]):
+            w, h, _ = images[i]
+            if x + w > size:
+                x, y, shelf = 0, y + shelf, 0
+            offsets[i] = (x, y)
+            x, shelf = x + w, max(shelf, h)
+        if y + shelf <= size:
+            break
+    else:
+        sys.exit("Textures no longer fit, raise ATLAS")
+    atlas = [[b"\0\0\0\0"] * size for _ in range(size)]
+    for i, (x, y) in offsets.items():
         w, h, rows = images[i]
-        if x + w > ATLAS:
-            x, y, shelf = 0, y + shelf, 0
-        if y + h > ATLAS:
-            sys.exit("Textures no longer fit, raise ATLAS")
         for row in range(h):
             atlas[y + row][x:x + w] = rows[row]
-        offsets[i] = (x, y)
-        x, shelf = x + w, max(shelf, h)
 
     parts = {name: [] for name in PIVOTS}
 
@@ -153,7 +163,7 @@ def main(source):
             base = turned(tuple(a))
             parts[part].append({
                 "normal": [tip[i] - base[i] for i in range(3)],
-                "vertices": [[*turned(p), (ox + u * sx) / ATLAS, (oy + v * sy) / ATLAS]
+                "vertices": [[*turned(p), (ox + u * sx) / size, (oy + v * sy) / size]
                              for p, (u, v) in zip(points, uvs)]})
 
     def walk(node, part, parents):
@@ -175,20 +185,50 @@ def main(source):
         return [round(-x, 4), round(24 - (y - floor), 4), round(z, 4)]
 
     out = {}
-    for name, quads in parts.items():
-        out[name] = {"pivot": to_minecraft(*PIVOTS[name]), "quads": [{
+    # A "hunch" group bends everything above the hips, so those joints move with it
+    bent = next((g for g in model.get("groups", []) if g.get("name") == "hunch"), None)
+    for part, quads in parts.items():
+        if part in ("pupils", "back_shard") and not quads:
+            continue  # only some models have them
+        pivot = PIVOTS[part]
+        if bent and not part.endswith("_leg"):
+            pivot = rotate(pivot, bent["origin"], bent["rotation"])
+        out[part] = {"pivot": to_minecraft(*pivot), "quads": [{
             "normal": [round(-q["normal"][0], 4), round(-q["normal"][1], 4), round(q["normal"][2], 4)],
             "vertices": [to_minecraft(*v[:3]) + [round(v[3], 6), round(v[4], 6)] for v in q["vertices"]]}
             for q in quads]}
-        print(f"{name}: {len(quads) // 6} cubes")
+        print(f"{part}: {len(quads) // 6} cubes")
 
     (ASSETS / "geo").mkdir(parents=True, exist_ok=True)
-    (ASSETS / "geo/glacier.json").write_text(json.dumps(out, separators=(",", ":")))
-    write_png(ASSETS / "textures/entity/glacier.png", atlas)
+    (ASSETS / f"geo/{name}.json").write_text(json.dumps(out, separators=(",", ":")))
+    write_png(ASSETS / f"textures/entity/{name}.png", atlas)
     # Bright cyan pixels (the eyes) glow in the dark
-    write_png(ASSETS / "textures/entity/glacier_glow.png",
+    write_png(ASSETS / f"textures/entity/{name}_glow.png",
               [[p if p[0] < 130 and p[1] > 220 and p[2] > 240 else b"\0\0\0\0" for p in row] for row in atlas])
 
 
+def corrupt(name):
+    """The dark red textures a boss turns to: <name>_corrupt, its glow and its halo, from the normal ones."""
+    def turn(p):
+        r, g, b, a = p
+        if a == 0:
+            return p
+        if r < 130 and g > 180 and b > 220:  # the cold fire in the eyes turns red
+            return bytes([255, int(g * 0.12), int(b * 0.14), a])
+        hue, light, saturation = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        if 0.45 < hue < 0.75 and saturation > 0.25:  # ice and frost: dark crimson
+            return bytes([int(20 + 190 * light ** 1.6), int(30 * light ** 2), int(8 + 45 * light ** 2), a])
+        # iron, pumpkin and the rest: sunk into the dark, with a red cast
+        return bytes([int(r * 0.52), int(g * 0.28), int(b * 0.3), a])
+
+    for suffix in ("", "_glow", "_halo"):
+        if not (ASSETS / f"textures/entity/{name}{suffix}.png").exists():
+            continue
+        rows = read_png((ASSETS / f"textures/entity/{name}{suffix}.png").read_bytes())[2]
+        write_png(ASSETS / f"textures/entity/{name}_corrupt{suffix}.png", [[turn(p) for p in row] for row in rows])
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])
+    if sys.argv[2:3] in (["chainedgolem"], ["harrowsword"]):
+        corrupt(sys.argv[2])

@@ -1,13 +1,15 @@
 package com.example.marblefadegolem.client;
 
+import com.example.marblefadegolem.entity.ChainedGolem;
 import com.example.marblefadegolem.entity.GolemBoss;
+import com.example.marblefadegolem.entity.HarrowAttacks;
 import com.example.marblefadegolem.registry.ModEntities;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
-/** Shakes the camera when Glacier's slam lands nearby. */
+/** Shakes the camera when one of Glacier's or Harrow's slams lands nearby. */
 public class SlamShake {
     private static final double RANGE = 16.0;
     private static final float DURATION = 9.0F;
@@ -38,6 +40,20 @@ public class SlamShake {
                 float age = golem.getStompAge((float) event.getPartialTick());
                 double near = 1.0 - golem.getStompSpot().distanceTo(camera) / RANGE;
                 if (near > 0.0 && age < DURATION) {
+                    strength = Math.max(strength, (float) near * (1.0F - age / DURATION));
+                }
+            }
+        }
+        for (var entity : minecraft.level.entitiesForRendering()) {
+            if (entity instanceof ChainedGolem harrow) {
+                HarrowAttacks.Move move = harrow.getMove();
+                if (move.impact < 0) {
+                    continue;
+                }
+                float age = harrow.getMoveTick() + (float) event.getPartialTick() - move.impact;
+                Vec3 impact = harrow.position().add(HarrowAttacks.slamOffset(move, harrow.yBodyRot));
+                double near = 1.0 - impact.distanceTo(camera) / RANGE;
+                if (near > 0.0 && age >= 0.0F && age < DURATION) {
                     strength = Math.max(strength, (float) near * (1.0F - age / DURATION));
                 }
             }

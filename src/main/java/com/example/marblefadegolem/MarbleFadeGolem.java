@@ -1,6 +1,7 @@
 package com.example.marblefadegolem;
 
 import com.example.marblefadegolem.entity.BossLimit;
+import com.example.marblefadegolem.entity.ChainedGolem;
 import com.example.marblefadegolem.entity.GolemBoss;
 import com.example.marblefadegolem.registry.ModEntities;
 import com.mojang.logging.LogUtils;
@@ -35,10 +36,12 @@ public class MarbleFadeGolem {
             event.put(ModEntities.GLACIER.get(), GolemBoss.createAttributes().build());
             event.put(ModEntities.EMBER.get(), GolemBoss.createAttributes()
                     .add(Attributes.MAX_HEALTH, GolemBoss.MAX_HEALTH * 0.6).build());
+            event.put(ModEntities.CHAINED_GOLEM.get(), ChainedGolem.createAttributes().build());
         });
         modEventBus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
                 event.accept(ModEntities.GLACIER_SPAWN_EGG.get());
+                event.accept(ModEntities.CHAINED_GOLEM_SPAWN_EGG.get());
             }
         });
         LOGGER.info("{} loaded", MODID);

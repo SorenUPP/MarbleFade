@@ -1,6 +1,7 @@
 package com.example.marblefadegolem.registry;
 
 import com.example.marblefadegolem.MarbleFadeGolem;
+import com.example.marblefadegolem.entity.ChainedGolem;
 import com.example.marblefadegolem.entity.CinderBolt;
 import com.example.marblefadegolem.entity.GolemBoss;
 import net.minecraft.core.particles.ParticleType;
@@ -53,6 +54,16 @@ public class ModEntities {
                     .clientTrackingRange(4)
                     .updateInterval(10)
                     .build("cinder_bolt"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<ChainedGolem>> CHAINED_GOLEM =
+            ENTITY_TYPES.register("chained_golem", () -> EntityType.Builder.of(ChainedGolem::new, MobCategory.MONSTER)
+                    .sized(1.4F, 3.1F)
+                    .eyeHeight(2.8F)
+                    .clientTrackingRange(10)
+                    .build("chained_golem"));
+
+    public static final DeferredItem<Item> CHAINED_GOLEM_SPAWN_EGG = ITEMS.register("chained_golem_spawn_egg",
+            () -> new DeferredSpawnEggItem(CHAINED_GOLEM, 0x4A5060, 0xD8821A, new Item.Properties()));
 
     public static final DeferredItem<Item> GLACIER_SPAWN_EGG = ITEMS.register("glacier_spawn_egg",
             () -> new DeferredSpawnEggItem(GLACIER, 0xBFE9FF, 0x2E6F9E, new Item.Properties()));

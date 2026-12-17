@@ -2,7 +2,6 @@ package com.example.marblefadegolem.client;
 
 import com.example.marblefadegolem.MarbleFadeGolem;
 import com.example.marblefadegolem.entity.GolemBoss;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -30,12 +29,12 @@ public class GlacierModel extends EntityModel<GolemBoss> {
     private static final ResourceLocation RAGE_GEOMETRY =
             ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/glacier_rage.json");
 
-    private final Part body;
-    private final Part head;
-    private final Part rightArm;
-    private final Part leftArm;
-    private final Part rightLeg;
-    private final Part leftLeg;
+    private final QuadPart body;
+    private final QuadPart head;
+    private final QuadPart rightArm;
+    private final QuadPart leftArm;
+    private final QuadPart rightLeg;
+    private final QuadPart leftLeg;
     private float lean;
     private float roll;
     /** Pixels, positive is down. */
@@ -48,12 +47,12 @@ public class GlacierModel extends EntityModel<GolemBoss> {
         } catch (IOException e) {
             throw new UncheckedIOException("Missing Glacier geometry", e);
         }
-        this.body = Part.read(json.getAsJsonObject("body"));
-        this.head = Part.read(json.getAsJsonObject("head"));
-        this.rightArm = Part.read(json.getAsJsonObject("right_arm"));
-        this.leftArm = Part.read(json.getAsJsonObject("left_arm"));
-        this.rightLeg = Part.read(json.getAsJsonObject("right_leg"));
-        this.leftLeg = Part.read(json.getAsJsonObject("left_leg"));
+        this.body = QuadPart.read(json.getAsJsonObject("body"));
+        this.head = QuadPart.read(json.getAsJsonObject("head"));
+        this.rightArm = QuadPart.read(json.getAsJsonObject("right_arm"));
+        this.leftArm = QuadPart.read(json.getAsJsonObject("left_arm"));
+        this.rightLeg = QuadPart.read(json.getAsJsonObject("right_leg"));
+        this.leftLeg = QuadPart.read(json.getAsJsonObject("left_leg"));
     }
 
     /**
@@ -126,7 +125,7 @@ public class GlacierModel extends EntityModel<GolemBoss> {
 
     /** One arm lifts out to its side, sweeps level across the front, then drops back. */
     private void animateSwipe(float time, boolean left) {
-        Part arm = left ? this.leftArm : this.rightArm;
+        QuadPart arm = left ? this.leftArm : this.rightArm;
         float out = left ? -1.3F : 1.3F;
         float across = left ? 0.8F : -0.8F;
         float lift;
@@ -366,7 +365,7 @@ public class GlacierModel extends EntityModel<GolemBoss> {
         poseStack.translate(hips.x, hips.y + this.bob / 16.0F, hips.z);
         poseStack.mulPose(new Quaternionf().rotationZYX(this.roll, 0.0F, this.lean));
         poseStack.translate(-hips.x, -hips.y, -hips.z);
-        for (Part part : List.of(this.body, this.head, this.rightArm, this.leftArm)) {
+        for (QuadPart part : List.of(this.body, this.head, this.rightArm, this.leftArm)) {
             part.render(poseStack, consumer, packedLight, packedOverlay, color);
         }
         poseStack.popPose();
@@ -374,7 +373,7 @@ public class GlacierModel extends EntityModel<GolemBoss> {
 
     /** Moves the pose stack the way an arm is moved, so things drawn on it stay on it. */
     void followArm(PoseStack poseStack, boolean right) {
-        Part part = right ? this.rightArm : this.leftArm;
+        QuadPart part = right ? this.rightArm : this.leftArm;
         Vector3f hips = this.body.pivot;
         poseStack.translate(hips.x, hips.y + this.bob / 16.0F, hips.z);
         poseStack.mulPose(new Quaternionf().rotationZYX(this.roll, 0.0F, this.lean));
@@ -382,66 +381,5 @@ public class GlacierModel extends EntityModel<GolemBoss> {
         poseStack.translate(part.pivot.x, part.pivot.y - part.lift / 16.0F, part.pivot.z);
         poseStack.mulPose(new Quaternionf().rotationZYX(part.zRot, part.yRot, part.xRot));
         poseStack.translate(-part.pivot.x, -part.pivot.y, -part.pivot.z);
-    }
-
-    private record Vertex(float x, float y, float z, float u, float v) {
-    }
-
-    private record Quad(float nx, float ny, float nz, Vertex[] vertices) {
-    }
-
-    private static final class Part {
-        private final Vector3f pivot;
-        private final List<Quad> quads;
-        float xRot;
-        float yRot;
-        float zRot;
-        /** Pixels off the ground. */
-        float lift;
-
-        private Part(Vector3f pivot, List<Quad> quads) {
-            this.pivot = pivot;
-            this.quads = quads;
-        }
-
-        /** Positions in the file are in pixels, 16 to a block. */
-        static Part read(JsonObject json) {
-            List<Quad> quads = new ArrayList<>();
-            for (var element : json.getAsJsonArray("quads")) {
-                JsonObject quad = element.getAsJsonObject();
-                JsonArray normal = quad.getAsJsonArray("normal");
-                JsonArray list = quad.getAsJsonArray("vertices");
-                Vertex[] vertices = new Vertex[4];
-                for (int i = 0; i < 4; i++) {
-                    JsonArray v = list.get(i).getAsJsonArray();
-                    vertices[i] = new Vertex(v.get(0).getAsFloat() / 16, v.get(1).getAsFloat() / 16,
-                            v.get(2).getAsFloat() / 16, v.get(3).getAsFloat(), v.get(4).getAsFloat());
-                }
-                quads.add(new Quad(normal.get(0).getAsFloat(), normal.get(1).getAsFloat(),
-                        normal.get(2).getAsFloat(), vertices));
-            }
-            JsonArray pivot = json.getAsJsonArray("pivot");
-            return new Part(new Vector3f(pivot.get(0).getAsFloat(), pivot.get(1).getAsFloat(),
-                    pivot.get(2).getAsFloat()).div(16), quads);
-        }
-
-        void render(PoseStack poseStack, VertexConsumer consumer, int light, int overlay, int color) {
-            poseStack.pushPose();
-            poseStack.translate(this.pivot.x, this.pivot.y - this.lift / 16.0F, this.pivot.z);
-            poseStack.mulPose(new Quaternionf().rotationZYX(this.zRot, this.yRot, this.xRot));
-            poseStack.translate(-this.pivot.x, -this.pivot.y, -this.pivot.z);
-            PoseStack.Pose pose = poseStack.last();
-            Vector3f normal = new Vector3f();
-            Vector3f position = new Vector3f();
-            for (Quad quad : this.quads) {
-                pose.transformNormal(quad.nx, quad.ny, quad.nz, normal);
-                for (Vertex v : quad.vertices) {
-                    pose.pose().transformPosition(v.x, v.y, v.z, position);
-                    consumer.addVertex(position.x, position.y, position.z, color, v.u, v.v, overlay, light,
-                            normal.x, normal.y, normal.z);
-                }
-            }
-            poseStack.popPose();
-        }
     }
 }

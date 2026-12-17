@@ -1,14 +1,25 @@
 # MarbleFade
 
-A NeoForge mod for Minecraft 1.21.1 that adds a twin golem boss fight.
+A NeoForge mod for Minecraft 1.21.1 that adds golem bosses: a twin fight and a chained lone golem.
 
-## The fight
+## Bosses
+
+### Glacier & Ember
 
 - **Glacier** is the brawler. It swipes, stomps, tethers a target with an eye beam and slams them.
 - **Ember** is the guard. It stays by Glacier, throws cinder spears and ignores projectiles.
 - **MarbleFade** is the last stand. When one twin falls, the other takes its power if it is close enough.
 
-Spawn both with the **Glacier & Ember Spawn Egg** from the creative spawn eggs tab. Only one boss fight can be active at a time.
+Spawn both with the **Glacier & Ember Spawn Egg** from the creative spawn eggs tab. Only one twin fight can be active at a time.
+
+### Harrow, Disciple of Glacier
+
+A much weaker, chained follower of Glacier.
+
+- **First phase:** punches, sweeps, and tears a crystal from its back to slam the ground.
+- **Second phase** (half health): screams, turns dark red and draws a great sword from its back. It cleaves, swipes, slides in a full spin and drives the blade into the ground. Its ground slams cause Wither.
+
+Spawn it with the **Harrow Spawn Egg** from the creative spawn eggs tab. Its attacks never change blocks.
 
 ## Requirements
 

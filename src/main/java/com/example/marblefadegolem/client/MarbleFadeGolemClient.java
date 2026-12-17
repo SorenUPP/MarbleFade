@@ -31,6 +31,7 @@ public class MarbleFadeGolemClient {
             event.registerEntityRenderer(ModEntities.GLACIER.get(), GolemBossRenderer::glacier);
             event.registerEntityRenderer(ModEntities.EMBER.get(), GolemBossRenderer::ember);
             event.registerEntityRenderer(ModEntities.CINDER_BOLT.get(), CinderBoltRenderer::new);
+            event.registerEntityRenderer(ModEntities.CHAINED_GOLEM.get(), ChainedGolemRenderer::new);
         });
     }
 }
