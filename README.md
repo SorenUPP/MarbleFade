@@ -2,7 +2,6 @@
 
 A NeoForge mod for Minecraft 1.21.1 that adds a twin golem boss fight.
 
-https://www.youtube.com/watch?v=j3fUgSpJfEg (Video preview)
 
 ## The fight
 
