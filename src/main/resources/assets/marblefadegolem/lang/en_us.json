@@ -10,5 +10,15 @@
   "item.marblefadegolem.glacier_spawn_egg": "Glacier & Ember Spawn Egg",
   "entity.marblefadegolem.chained_golem": "Harrow, Disciple of Glacier",
   "entity.marblefadegolem.chained_golem.death_words": "Master, I disappointed you...",
-  "item.marblefadegolem.chained_golem_spawn_egg": "Harrow Spawn Egg"
+  "item.marblefadegolem.chained_golem_spawn_egg": "Harrow Spawn Egg",
+  "entity.marblefadegolem.seraph": "Rodovia, The Fallen Angel",
+  "entity.marblefadegolem.anastasia": "Anastasia",
+  "entity.marblefadegolem.seraph_blood": "Blood",
+  "entity.marblefadegolem.seraph_halo": "Rodovia's Halo",
+  "entity.marblefadegolem.seraph_spear": "Halo Spear",
+  "entity.marblefadegolem.seraph_sigil": "Rodovia's Circle",
+  "entity.marblefadegolem.seraph_cage": "Rodovia's Cage",
+  "entity.marblefadegolem.seraph_beam": "Rodovia's Ray",
+  "subtitles.marblefadegolem.seraph_laugh": "Rodovia laughs",
+  "item.marblefadegolem.seraph_spawn_egg": "Rodovia Spawn Egg"
 }

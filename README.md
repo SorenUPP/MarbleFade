@@ -35,15 +35,30 @@ Spawn it with the **Harrow Spawn Egg** from the creative spawn eggs tab. Its att
 
 The mod is written to `build/libs/Marblefade.jar`. To start a development client, run `./gradlew runClient`.
 
+## Project layout
+
+Each boss has its own folder, and `shared` holds what more than one of them uses.
+
+| Part | Glacier and Ember | Harrow | Rodovia |
+| --- | --- | --- | --- |
+| Code, in `src/main/java/com/example/marblefadegolem/` | `glacier/` | `harrow/` | `rodovia/` |
+| Models, textures and sounds, in `src/main/resources/assets/marblefadegolem/` | `.../glacier/` | `.../harrow/` | `.../rodovia/` |
+| Blockbench sources | `models/glacier/` | `models/harrow/` | `models/rodovia/` |
+| Generator scripts | `tools/glacier/` | `tools/harrow/` | `tools/rodovia/` |
+
+Inside each code folder, `entity` is how the boss behaves, `client` is how it looks, and `registry` is what it adds to the game. Rodovia's classes are named `Seraph*`, her first name.
+
 ## Models and textures
 
-The Blockbench sources are in the project root. After editing them, regenerate the game files with Python:
+After editing a Blockbench source, regenerate the game files with Python. The converter puts them in the folder of the boss the source belongs to:
 
 ```
-python tools/convert_bbmodel.py "evil golem .bbmodel"
-python tools/convert_skeleton.py golem_1.bbmodel
-python tools/make_rage.py
-python tools/make_ember_rage.py
+python tools/shared/convert_bbmodel.py "models/glacier/evil golem .bbmodel"
+python tools/glacier/convert_skeleton.py models/glacier/golem_1.bbmodel
+python tools/glacier/make_rage.py
+python tools/glacier/make_ember_rage.py
+python tools/shared/convert_bbmodel.py models/harrow/chainedgolem.bbmodel chainedgolem
+python tools/shared/convert_bbmodel.py models/rodovia/seraph.bbmodel seraph
 ```
 
 ## License
