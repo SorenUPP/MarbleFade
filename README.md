@@ -1,6 +1,6 @@
 # MarbleFade
 
-A NeoForge mod for Minecraft 1.21.1 that adds golem bosses: a twin fight and a chained lone golem.
+A NeoForge mod for Minecraft 1.21.1 that adds bosses: a golem twin fight, a chained lone golem and a fallen angel.
 
 ## Bosses
 
@@ -20,6 +20,18 @@ A much weaker, chained follower of Glacier.
 - **Second phase** (half health): screams, turns dark red and draws a great sword from its back. It cleaves, swipes, slides in a full spin and drives the blade into the ground. Its ground slams cause Wither.
 
 Spawn it with the **Harrow Spawn Egg** from the creative spawn eggs tab. Its attacks never change blocks.
+
+### Rodovia, The Fallen Angel
+
+A blindfolded, winged angel who never walks: she hovers and fights with light.
+
+- **First phase:** throws halos, calls down spears that hunt their target and make it float, and marks circles on the ground that detonate after four seconds.
+- **Half health:** she brings out her second arm. She throws more halos, twice the spears, charges her circles faster and closes a cage of lasers that is safe only if you hold still.
+- **40% health:** three shields rise and circle her.
+- **20% health:** she teleports around her target firing beams, joined by two copies of herself.
+- **Second phase, Anastasia:** instead of dying, she falls and returns wingless and bleeding. She backs away, teleports and slams the ground with her fist, and fires red beams. At half health she also dashes in to punch, closes red laser cages that change shape, and leads her copies in diving slams.
+
+Spawn her with the **Rodovia Spawn Egg** from the creative spawn eggs tab. Her attacks never change blocks.
 
 ## Requirements
 
