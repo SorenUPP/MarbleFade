@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/template_fire_side",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "particle": "marblefadegolem:block/cinderblight",
+    "fire": "marblefadegolem:block/cinderblight"
+  }
+}
