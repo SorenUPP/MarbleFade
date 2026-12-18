@@ -128,7 +128,7 @@ public class ChainedGolemRenderer extends MobRenderer<ChainedGolem, ChainedGolem
         HeldSword(ChainedGolemRenderer parent, ResourceManager resources) {
             super(parent);
             ResourceLocation geometry =
-                    ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/harrow/harrowsword.json");
+                    ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/harrow/harrowsword.json");
             try (Reader reader = resources.openAsReader(geometry)) {
                 this.blade = QuadPart.read(GsonHelper.parse(reader).getAsJsonObject("body"));
             } catch (IOException e) {

@@ -28,7 +28,7 @@ import java.io.UncheckedIOException;
  */
 public class SeraphHaloRenderer extends EntityRenderer<SeraphHalo> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/rodovia/seraphhalo.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/rodovia/seraphhalo.json");
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/rodovia/seraphhalo.png");
 

@@ -27,7 +27,7 @@ import java.io.UncheckedIOException;
  */
 public class SeraphSigilRenderer extends EntityRenderer<SeraphSigil> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/rodovia/seraphsigil.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/rodovia/seraphsigil.json");
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/rodovia/seraphsigil.png");
     private static final int LIGHT_COLOUR = 0xFFFFD84A;

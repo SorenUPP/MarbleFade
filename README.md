@@ -25,11 +25,11 @@ Spawn it with the **Harrow Spawn Egg** from the creative spawn eggs tab. Its att
 
 A blindfolded, winged angel who never walks: she hovers and fights with light.
 
-- **First phase:** throws halos, calls down spears that hunt their target and make it float, and marks circles on the ground that detonate after four seconds.
-- **Half health:** she brings out her second arm. She throws more halos, twice the spears, charges her circles faster and closes a cage of lasers that is safe only if you hold still.
+- **First phase:** bursts lines of light out of the ground, throws halos, calls down spears that hunt their target and make it float, and marks circles on the ground that detonate after four seconds.
+- **Half health:** she brings out her second arm. She throws more halos, twice the spears, charges her circles faster and closes a cage of lasers that is safe only if you hold still. Her ground bursts come quicker, two crossing lines at a time.
 - **40% health:** three shields rise and circle her.
 - **20% health:** she teleports around her target firing beams, joined by two copies of herself.
-- **Second phase, Anastasia:** instead of dying, she falls and returns wingless and bleeding. She backs away, teleports and slams the ground with her fist, and fires red beams. At half health she also dashes in to punch, closes red laser cages that change shape, and leads her copies in diving slams.
+- **Second phase, Anastasia:** instead of dying, she falls and returns bleeding, on foot, with broken wings. She backs away, teleports and slams the ground with her fist, and fires red beams. Copies follow each slam: two leap from her sides to repeat it, or three surround you, run round you and dash in one at a time. Darkness closes in while she hangs in the air charging her barrage. At half health she also dashes in to punch, closes red laser cages that change shape, and leads her copies in diving slams. At 20% health she rises into the sky while copies of her fire red beams down, moving between three volleys.
 
 Spawn her with the **Rodovia Spawn Egg** from the creative spawn eggs tab. Her attacks never change blocks.
 

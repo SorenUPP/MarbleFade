@@ -30,7 +30,7 @@ import static com.example.marblefadegolem.harrow.entity.HarrowAttacks.*;
  */
 public class ChainedGolemModel extends EntityModel<ChainedGolem> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/harrow/chainedgolem.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/harrow/chainedgolem.json");
 
     /** How the arms are held forward while the sword is out and no move is under way. */
     private static final float HOLD = -0.5F;

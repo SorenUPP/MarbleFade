@@ -25,9 +25,9 @@ import java.util.List;
  */
 public class GlacierModel extends EntityModel<GolemBoss> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/glacier/glacier.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/glacier/glacier.json");
     private static final ResourceLocation RAGE_GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/glacier/glacier_rage.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/glacier/glacier_rage.json");
 
     private final QuadPart body;
     private final QuadPart head;

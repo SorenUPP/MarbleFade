@@ -37,7 +37,7 @@ import javax.annotation.Nullable;
  * from place to place. In a fight she throws halos of light, calls down spears and
  * detonates circles of light on the ground. At half health she brings out the arm she keeps behind her back, at two fifths three shields
  * rise to circle her, and at a fifth she turns serious. The blow that should kill her starts her fall instead, and
- * she comes down again wingless and bleeding, on her own two feet, as Anastasia, who fights with blood.
+ * she comes down again with her wings broken and bleeding, on her own two feet, as Anastasia, who fights with blood.
  */
 public class Seraph extends Monster {
     /** Marks her boss bar, so the client draws her own in its place. */
@@ -127,6 +127,9 @@ public class Seraph extends Monster {
     private int dashTicks;
     private float soar;
     private float lastSoar;
+    /** How dark it has grown round her while she hangs in the air, on the client. Slower than the pose. */
+    private float gloom;
+    private float lastGloom;
 
     /** The follow-through of her loose parts, kept up on the client. */
     public final SeraphSway sway = new SeraphSway();
@@ -162,6 +165,10 @@ public class Seraph extends Monster {
 
     public float punchAmount(float partialTick) {
         return Mth.lerp(partialTick, this.lastPunch, this.punch);
+    }
+
+    public float gloomAmount(float partialTick) {
+        return Mth.lerp(partialTick, this.lastGloom, this.gloom);
     }
 
     public float soarAmount(float partialTick) {
@@ -464,7 +471,8 @@ public class Seraph extends Monster {
         }
         // While attacking, her body stays square to where she faces, so the arm points true
         int attack = this.entityData.get(DATA_ATTACK);
-        if (attack != RESTING) {
+        // A copy turns all of a piece, or its body would trail behind it round a circle
+        if (attack != RESTING || this.isCopy()) {
             this.yBodyRot = this.yHeadRot;
         }
         if (this.level().isClientSide) {
@@ -497,6 +505,9 @@ public class Seraph extends Monster {
             } else if (this.punch < 0.02F) {
                 this.punchTicks = 0;
             }
+            // Her copies hang in the air too, but only she brings the dark
+            this.lastGloom = this.gloom;
+            this.gloom = Mth.clamp(this.gloom + (attack == SOARING && !this.isCopy() ? 0.04F : -0.1F), 0.0F, 1.0F);
             this.lastSoar = this.soar;
             this.soar += ((attack == SOARING ? 1.0F : 0.0F) - this.soar) * 0.25F;
             this.lastDash = this.dash;

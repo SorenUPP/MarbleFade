@@ -26,14 +26,16 @@ public class SeraphBeamRenderer extends EntityRenderer<SeraphBeam> {
         VertexConsumer consumer = buffer.getBuffer(
                 RenderType.entityTranslucentEmissive(BeaconRenderer.BEAM_LOCATION));
         SeraphCage.Beam line = new SeraphCage.Beam(Vec3.ZERO, ray.end());
+        // A pillar out of the ground is twice as broad
+        float broad = ray.isPillar() ? 2.0F : 1.0F;
         if (age < SeraphBeam.FIRE) {
             // Steady once it has locked: the sign to move
             int alpha = age < SeraphBeam.LOCK ? (int) (90 + 60 * Mth.sin(age * 1.8F)) : 220;
             SeraphCageRenderer.draw(consumer, poseStack.last(), line, 0.015F, alpha << 24 | (ray.isRed() ? 0xFF2030 : 0xFFE680));
         } else {
             float left = 1.0F - Mth.clamp((age - SeraphBeam.FIRE) / SeraphBeam.FADE, 0.0F, 1.0F);
-            SeraphCageRenderer.draw(consumer, poseStack.last(), line, 0.13F * left, ray.isRed() ? 0xFFFF6A6A : 0xFFFFFBE0);
-            SeraphCageRenderer.draw(consumer, poseStack.last(), line, 0.38F * left, ray.isRed() ? 0x88B00010 : 0x66FFC820);
+            SeraphCageRenderer.draw(consumer, poseStack.last(), line, 0.13F * broad * left, ray.isRed() ? 0xFFFF6A6A : 0xFFFFFBE0);
+            SeraphCageRenderer.draw(consumer, poseStack.last(), line, 0.38F * broad * left, ray.isRed() ? 0x88B00010 : 0x66FFC820);
         }
         super.render(ray, yaw, partialTick, poseStack, buffer, packedLight);
     }

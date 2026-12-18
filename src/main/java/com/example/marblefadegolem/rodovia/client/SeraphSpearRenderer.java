@@ -25,7 +25,7 @@ import java.io.UncheckedIOException;
 /** Draws a halo spear: point first, growing as it takes shape, its halos turning round the shaft, and self-lit. */
 public class SeraphSpearRenderer extends EntityRenderer<SeraphSpear> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/rodovia/seraphspear.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/rodovia/seraphspear.json");
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/rodovia/seraphspear.png");
 

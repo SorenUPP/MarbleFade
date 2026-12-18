@@ -31,9 +31,9 @@ import java.util.Map;
  */
 public class EmberModel extends EntityModel<GolemBoss> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/glacier/ember.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/glacier/ember.json");
     private static final ResourceLocation RAGE_GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/glacier/ember_rage.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/glacier/ember_rage.json");
     private static final float RAGE_SCALE = 1.12F;
     /** Animation seconds per unit of limb swing. */
     private static final float WALK_SPEED = 4.0F / 13.0F;

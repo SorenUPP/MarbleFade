@@ -2,7 +2,7 @@
 a core in the chest) and merged with Glacier, whose ice has taken its left side. Run from the project folder,
 after convert_skeleton.py whenever the model changes.
 
-Writes geo/ember_rage.json and textures/entity/glacier/ember_rage.png and ember_rage_glow.png. The texture is twice
+Writes mesh/ember_rage.json and textures/entity/glacier/ember_rage.png and ember_rage_glow.png. The texture is twice
 as wide as the normal one (molten copy left, icy copy right), with a strip of plain swatches underneath for
 the new parts.
 """
@@ -161,12 +161,12 @@ def split(quad, molten_v):
 
 
 def geometry(height):
-    model = json.loads((ASSETS / "geo/glacier/ember.json").read_text())
+    model = json.loads((ASSETS / "mesh/glacier/ember.json").read_text())
     extra = new_parts(height)
     for bone in model["bones"]:
         bone["quads"] = [piece for quad in bone["quads"] for piece in split(quad, height / (height + STRIP))]
         bone["quads"] += extra.get(bone["name"], [])
-    (ASSETS / "geo/glacier/ember_rage.json").write_text(json.dumps(model, separators=(",", ":")))
+    (ASSETS / "mesh/glacier/ember_rage.json").write_text(json.dumps(model, separators=(",", ":")))
 
 
 if __name__ == "__main__":

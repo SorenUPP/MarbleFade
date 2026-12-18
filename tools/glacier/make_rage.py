@@ -1,7 +1,7 @@
 """Builds Glacier's last-stand look from its normal one: ice on its left half, Ember's molten rock on its
 right. Run from the project folder, after convert_bbmodel.py whenever the model changes.
 
-Writes geo/glacier_rage.json and textures/entity/glacier/glacier_rage.png and glacier_rage_glow.png. The texture
+Writes mesh/glacier_rage.json and textures/entity/glacier/glacier_rage.png and glacier_rage_glow.png. The texture
 is twice as wide as the normal one: the icy copy on the left, the molten copy on the right.
 """
 import json
@@ -99,10 +99,10 @@ def split(quad):
 
 
 def geometry():
-    parts = json.loads((ASSETS / "geo/glacier/glacier.json").read_text())
+    parts = json.loads((ASSETS / "mesh/glacier/glacier.json").read_text())
     for part in parts.values():
         part["quads"] = [piece for quad in part["quads"] for piece in split(quad)]
-    (ASSETS / "geo/glacier/glacier_rage.json").write_text(json.dumps(parts, separators=(",", ":")))
+    (ASSETS / "mesh/glacier/glacier_rage.json").write_text(json.dumps(parts, separators=(",", ":")))
 
 
 if __name__ == "__main__":

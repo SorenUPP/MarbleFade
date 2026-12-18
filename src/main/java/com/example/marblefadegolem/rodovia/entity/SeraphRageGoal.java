@@ -1,7 +1,6 @@
 package com.example.marblefadegolem.rodovia.entity;
 
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -17,7 +16,11 @@ import java.util.EnumSet;
 
 /**
  * How she fights once fallen: she backs slowly away, is suddenly beside her target on another side, and drives one
- * hand into the ground. Now and then she first blinks about them, loosing a red beam from each place.
+ * hand into the ground, and her copies follow: either two leaping from her sides to do the same after her, or three
+ * closing a square round the target and rushing in. Now and then she first blinks about them, loosing a red beam from
+ * each place.
+ *
+ * At a fifth she also rises into the sky and has copies fire down on them (see SeraphSkyfire).
  *
  * At half health she also dashes in to punch them in the face, every other time, and every fifteen seconds shuts
  * them in a cage of red beams. Every so often she takes to the air and brings a barrage of diving copies down on
@@ -57,8 +60,10 @@ final class SeraphRageGoal extends Goal {
     /** Before her first barrage, and from the end of one to the start of the next. */
     private static final int FIRST_BARRAGE = 200;
     private static final int BARRAGE_REST = 400;
+    /** From the end of one volley from the sky to the start of the next. */
+    private static final int SKYFIRE_REST = 500;
 
-    private enum Step { WAIT, BACK, BEAM, PUNCH, DASH, CAGE, BARRAGE }
+    private enum Step { WAIT, BACK, BEAM, PUNCH, DASH, CAGE, BARRAGE, SKYFIRE }
 
     private final Seraph seraph;
     private Step step = Step.WAIT;
@@ -66,9 +71,14 @@ final class SeraphRageGoal extends Goal {
     private int beams;
     /** These outlast a pause in the fight. */
     private boolean halved;
+    private boolean desperate;
+    private int skyWait;
+    private final SeraphSkyfire skyfire;
     private int cageWait;
     private int barrageWait = FIRST_BARRAGE;
     private final SeraphBarrage barrage;
+    /** The copies that repeat her slam. */
+    private final SeraphBarrage echoes;
     private boolean dashNext = true;
     /** The way of the dash under way, and when it ended. Zero until then. */
     private Vec3 heading = Vec3.ZERO;
@@ -77,6 +87,8 @@ final class SeraphRageGoal extends Goal {
     SeraphRageGoal(Seraph seraph) {
         this.seraph = seraph;
         this.barrage = new SeraphBarrage(seraph);
+        this.echoes = new SeraphBarrage(seraph);
+        this.skyfire = new SeraphSkyfire(seraph);
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -99,6 +111,8 @@ final class SeraphRageGoal extends Goal {
     @Override
     public void stop() {
         this.barrage.stop();
+        this.echoes.stopEcho();
+        this.skyfire.stop();
         this.seraph.setAttack(Seraph.RESTING);
     }
 
@@ -122,12 +136,22 @@ final class SeraphRageGoal extends Goal {
             this.splash();
             this.sound(SoundEvents.GHAST_SCREAM, 3.0F, 0.5F);
         }
+        if (!this.desperate && this.seraph.getHealth() <= this.seraph.getMaxHealth() * 0.2F) {
+            this.desperate = true;
+            this.skyWait = 0;
+            this.splash();
+            this.sound(SoundEvents.GHAST_SCREAM, 3.0F, 0.4F);
+        }
+        if (this.skyWait > 0 && this.step != Step.SKYFIRE) {
+            this.skyWait--;
+        }
         if (this.cageWait > 0) {
             this.cageWait--;
         }
         if (this.barrageWait > 0 && this.step != Step.BARRAGE) {
             this.barrageWait--;
         }
+        this.echoes.echoTick(target);
         switch (this.step) {
             case WAIT -> {
                 this.face(target);
@@ -137,9 +161,15 @@ final class SeraphRageGoal extends Goal {
             }
             case BACK -> this.backOff(target);
             case BEAM -> this.beam(target);
-            case PUNCH -> this.punch();
+            case PUNCH -> this.punch(target);
             case DASH -> this.dash(target);
             case CAGE -> this.cage(target);
+            case SKYFIRE -> {
+                if (this.skyfire.tick(target)) {
+                    this.skyWait = SKYFIRE_REST;
+                    this.begin(Step.BACK);
+                }
+            }
             case BARRAGE -> {
                 if (this.barrage.tick(target)) {
                     this.barrage.stop();
@@ -152,11 +182,22 @@ final class SeraphRageGoal extends Goal {
 
     private void backOff(LivingEntity target) {
         this.face(target);
-        if (this.halved && this.cageWait == 0) {
+        // Her copies finish before she starts anything else
+        boolean waiting = this.echoes.echoing();
+        if (!waiting && this.desperate && this.skyWait == 0) {
+            this.begin(Step.SKYFIRE);
+            if (!this.skyfire.start()) {
+                // No room to rise here: try again shortly
+                this.skyWait = 100;
+                this.begin(Step.BACK);
+            }
+            return;
+        }
+        if (!waiting && this.halved && this.cageWait == 0) {
             this.begin(Step.CAGE);
             return;
         }
-        if (this.barrageWait == 0) {
+        if (!waiting && this.barrageWait == 0) {
             this.begin(Step.BARRAGE);
             if (!this.barrage.start()) {
                 // No room to rise here: try again shortly
@@ -175,7 +216,7 @@ final class SeraphRageGoal extends Goal {
                         way.z * BACK_SPEED);
             }
         }
-        if (this.ticks < BACK_OFF) {
+        if (waiting || this.ticks < BACK_OFF) {
             return;
         }
         boolean dash = this.halved && this.dashNext && this.seraph.hasLineOfSight(target);
@@ -238,9 +279,15 @@ final class SeraphRageGoal extends Goal {
     }
 
     /** She keeps the way she faced when she appeared, so the blow can be stepped out of. */
-    private void punch() {
+    private void punch(LivingEntity target) {
         if (this.ticks == IMPACT) {
             this.impact();
+            // Which way the copies follow is left to chance
+            if (this.seraph.getRandom().nextBoolean()) {
+                this.echoes.echo(target);
+            } else {
+                this.echoes.surround(target);
+            }
         }
         if (this.ticks >= PUNCH) {
             this.begin(Step.BACK);
@@ -343,7 +390,7 @@ final class SeraphRageGoal extends Goal {
                     0.8F + by.getRandom().nextFloat(), by);
         }
         level.sendParticles(BLOOD, at.x, at.y + 0.3, at.z, 90, radius * 0.37, 0.35, radius * 0.37, 0.0);
-        level.sendParticles(ParticleTypes.EXPLOSION, at.x, at.y + 0.3, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+        BloodBurst.slam(level, at, radius);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.MACE_SMASH_GROUND, by.getSoundSource(), 2.5F, 0.7F);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.SLIME_BLOCK_BREAK, by.getSoundSource(), 2.5F, 0.5F);
     }

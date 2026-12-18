@@ -9,6 +9,8 @@ import com.example.marblefadegolem.rodovia.entity.SeraphHalo;
 import com.example.marblefadegolem.rodovia.entity.SeraphSigil;
 import com.example.marblefadegolem.rodovia.entity.SeraphSpear;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.EntityType;
@@ -25,6 +27,14 @@ public class RodoviaRegistry {
     public static final DeferredHolder<SoundEvent, SoundEvent> SERAPH_LAUGH = ModRegistries.SOUNDS.register("seraph_laugh",
             () -> SoundEvent.createVariableRangeEvent(
                     ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "seraph_laugh")));
+
+    /** Anastasia's blood: a burst, a shock along the ground, and drops. All seen from far away too. */
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> BLOOD_SPLASH =
+            ModRegistries.PARTICLES.register("blood_splash", () -> new SimpleParticleType(true));
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> BLOOD_RING =
+            ModRegistries.PARTICLES.register("blood_ring", () -> new SimpleParticleType(true));
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> BLOOD_DROP =
+            ModRegistries.PARTICLES.register("blood_drop", () -> new SimpleParticleType(true));
 
     public static final DeferredHolder<EntityType<?>, EntityType<Seraph>> SERAPH =
             ModRegistries.ENTITY_TYPES.register("seraph", () -> EntityType.Builder.of(Seraph::new, MobCategory.MONSTER)

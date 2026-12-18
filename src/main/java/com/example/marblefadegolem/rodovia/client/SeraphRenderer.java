@@ -28,7 +28,7 @@ public class SeraphRenderer extends MobRenderer<Seraph, EntityModel<Seraph>> {
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/rodovia/seraph.png");
     private static final ResourceLocation SHIELD_GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/rodovia/seraphshield.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/rodovia/seraphshield.json");
     private static final ResourceLocation SHIELD_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/rodovia/seraphshield.png");
     /** Out past the thick of her wings. */

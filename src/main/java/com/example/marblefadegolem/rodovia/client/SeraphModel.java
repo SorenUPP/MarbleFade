@@ -24,7 +24,7 @@ import java.io.UncheckedIOException;
  */
 public class SeraphModel extends EntityModel<Seraph> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/rodovia/seraph.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/rodovia/seraph.json");
 
     private final QuadPart head;
     private final QuadPart body;

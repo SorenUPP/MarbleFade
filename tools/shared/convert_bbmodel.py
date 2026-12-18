@@ -4,7 +4,7 @@ Run from the project folder after editing the model:
     python tools/shared/convert_bbmodel.py "models/glacier/evil golem .bbmodel"
     python tools/shared/convert_bbmodel.py models/harrow/chainedgolem.bbmodel chainedgolem
 
-Writes assets/marblefadegolem/geo/<boss>/<name>.json (geometry) and textures/entity/<boss>/<name>.png, where <boss> is
+Writes assets/marblefadegolem/mesh/<boss>/<name>.json (geometry) and textures/entity/<boss>/<name>.png, where <boss> is
 the folder under models/ that the source is in:
 (all model textures packed into one atlas), plus <name>_glow.png (the bright cyan pixels).
 The name is glacier unless given; seraph and her spells (seraph*) are converted by their group names and have no glow. Needs only the Python standard library.
@@ -210,9 +210,9 @@ def main(source, name="glacier"):
             for q in quads]}
         print(f"{part}: {len(quads) // 6} cubes")
 
-    for folder in ("geo", "textures/entity"):
+    for folder in ("mesh", "textures/entity"):
         (ASSETS / folder / boss).mkdir(parents=True, exist_ok=True)
-    (ASSETS / f"geo/{boss}/{name}.json").write_text(json.dumps(out, separators=(",", ":")))
+    (ASSETS / f"mesh/{boss}/{name}.json").write_text(json.dumps(out, separators=(",", ":")))
     write_png(ASSETS / f"textures/entity/{boss}/{name}.png", atlas)
     if name in JOINTED:
         return

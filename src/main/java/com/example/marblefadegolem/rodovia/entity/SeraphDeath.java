@@ -1,13 +1,11 @@
 package com.example.marblefadegolem.rodovia.entity;
 
-import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustColorTransitionOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -42,7 +40,16 @@ public final class SeraphDeath {
             level.sendParticles(BLOOD, middle.x + Math.cos(angle) * wide, seraph.getY() + 0.2,
                     middle.z + Math.sin(angle) * wide, 1, 0.0, 0.2, 0.0, 0.0);
         }
-        level.sendParticles(BLOOD, middle.x, middle.y + 3.0, middle.z, 30, 3.0, 1.0, 3.0, 0.0);
+        // A second and third shock behind the first, and a rain of what went up
+        Vec3 ground = seraph.position();
+        if (time == BURST + 4 || time == BURST + 8) {
+            BloodBurst.ring(level, ground.add(0.0, (time - BURST) * 0.01, 0.0), time == BURST + 4 ? 8.0 : 11.0);
+        }
+        for (int i = 0; i < 10; i++) {
+            Vec3 above = middle.add((seraph.getRandom().nextDouble() - 0.5) * 12.0, 4.0 + seraph.getRandom().nextDouble() * 2.0,
+                    (seraph.getRandom().nextDouble() - 0.5) * 12.0);
+            BloodBurst.drop(level, above, 0.0, -0.2, 0.0);
+        }
         if (time >= OVER) {
             seraph.remove(Entity.RemovalReason.KILLED);
         }
@@ -76,12 +83,18 @@ public final class SeraphDeath {
     private static void burst(Seraph seraph, ServerLevel level, Vec3 middle) {
         seraph.setInvisible(true);
         double x = middle.x, y = middle.y, z = middle.z;
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y, z, 2, 0.5, 0.3, 0.5, 0.0);
-        level.sendParticles(ParticleTypes.FLASH, x, y, z, 3, 0.4, 0.4, 0.4, 0.0);
-        level.sendParticles(BLOOD, x, y, z, 500, 2.2, 1.8, 2.2, 0.0);
-        // Gobbets flying every way
-        level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.REDSTONE_BLOCK.defaultBlockState()),
-                x, y, z, 400, 0.6, 0.8, 0.6, 1.0);
+        // One great burst where she was, ringed with smaller ones
+        BloodBurst.splash(level, middle, 7.0);
+        for (int i = 0; i < 14; i++) {
+            double around = i * 2.39996;
+            double up = 1.0 - (i + 0.5) / 7.0;
+            double flat = Math.sqrt(1.0 - up * up);
+            BloodBurst.splash(level, middle.add(Math.cos(around) * flat * 2.6, up * 2.0, Math.sin(around) * flat * 2.6),
+                    2.0 + seraph.getRandom().nextDouble() * 1.8);
+        }
+        BloodBurst.ring(level, seraph.position(), 5.0);
+        BloodBurst.spray(level, middle, 260, 0.9, 1.3);
+        level.sendParticles(BLOOD, x, y, z, 250, 2.2, 1.8, 2.2, 0.0);
         level.sendParticles(ParticleTypes.DAMAGE_INDICATOR, x, y, z, 80, 0.5, 0.5, 0.5, 0.9);
         // Blood over everything round about, thickest in the middle
         SeraphBlood.spill(level, seraph.position(), 8.0F, seraph);

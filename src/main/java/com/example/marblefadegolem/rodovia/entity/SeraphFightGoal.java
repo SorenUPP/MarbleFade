@@ -40,6 +40,9 @@ final class SeraphFightGoal extends Goal {
     private static final int SIGIL_AFTER = 12;
     private static final int SIGIL_WAIT = 300;
     private static final int FIRST_SIGIL = 200;
+    /** Between one run of ground bursts and the next, and before the first. */
+    private static final int BOOM_WAIT = 300;
+    private static final int FIRST_BOOM = 160;
     /** The cage: from her hands meeting to parting, between one and the next, and before the first. */
     private static final int CAGE_DONE = SeraphCage.WARNING + SeraphCage.BURNING;
     private static final int CAGE_WAIT = 400;
@@ -72,6 +75,9 @@ final class SeraphFightGoal extends Goal {
     private Vec3 marked;
     private int cageWait;
     private boolean caging;
+    private final SeraphBoom boom;
+    private int boomWait;
+    private boolean booming;
     private int beamWait;
     private int shots;
     private boolean beaming;
@@ -80,6 +86,7 @@ final class SeraphFightGoal extends Goal {
 
     SeraphFightGoal(Seraph seraph) {
         this.seraph = seraph;
+        this.boom = new SeraphBoom(seraph);
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -104,6 +111,8 @@ final class SeraphFightGoal extends Goal {
         this.marked = null;
         this.cageWait = FIRST_CAGE;
         this.caging = false;
+        this.boomWait = FIRST_BOOM;
+        this.booming = false;
         this.beamWait = FIRST_BEAM;
         this.beaming = false;
     }
@@ -133,6 +142,13 @@ final class SeraphFightGoal extends Goal {
         }
         if (this.beamWait > 0 && this.seraph.isSerious()) {
             this.beamWait--;
+        }
+        if (this.boomWait > 0) {
+            this.boomWait--;
+        }
+        if (this.booming) {
+            this.erupt(target);
+            return;
         }
         if (this.beaming) {
             this.volley(target);
@@ -179,6 +195,13 @@ final class SeraphFightGoal extends Goal {
                     this.mark(target);
                     return;
                 }
+                if (this.boomWait == 0) {
+                    this.booming = true;
+                    this.boom.start();
+                    this.cast = 0;
+                    this.seraph.setAttack(Seraph.CHARGING_SIGIL);
+                    return;
+                }
                 // Never on someone floating: they could not keep still
                 if (this.cageWait == 0 && this.seraph.isUnbound() && !target.hasEffect(MobEffects.LEVITATION)) {
                     this.cage(target);
@@ -222,6 +245,24 @@ final class SeraphFightGoal extends Goal {
             this.summoning = false;
             this.wait = PAUSE;
             this.spearWait = SPEAR_WAIT;
+            this.seraph.setAttack(Seraph.RESTING);
+        }
+    }
+
+    /** Hanging still and watching them, she draws the lines that burst. */
+    private void erupt(LivingEntity target) {
+        this.seraph.gliding = false;
+        Vec3 motion = this.seraph.getDeltaMovement();
+        this.seraph.setDeltaMovement(motion.x * 0.8, motion.y, motion.z * 0.8);
+        this.seraph.getLookControl().setLookAt(target, 60.0F, 60.0F);
+        Vec3 to = target.position().subtract(this.seraph.position());
+        this.seraph.setYRot(Mth.approachDegrees(this.seraph.getYRot(),
+                (float) Math.toDegrees(Math.atan2(to.z, to.x)) - 90.0F, 18.0F));
+        this.seraph.yBodyRot = this.seraph.getYRot();
+        if (this.boom.tick(target)) {
+            this.booming = false;
+            this.wait = PAUSE;
+            this.boomWait = BOOM_WAIT;
             this.seraph.setAttack(Seraph.RESTING);
         }
     }

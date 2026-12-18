@@ -24,7 +24,8 @@ import org.joml.Vector3f;
 /**
  * A straight ray of light from Seraph's hands. A thread of it follows the target, then holds still for a moment, then
  * the beam fires along that line: light damage, and whoever it catches floats. It stops at blocks and breaks none.
- * The fallen one's is red: it cuts deeper, lifts no one, and leaves blood where it strikes.
+ * The fallen one's is red: it cuts deeper, lifts no one, and leaves blood where it strikes. A pillar is one standing
+ * straight up out of the ground, aimed at nothing: broader, harder, and it tosses rather than lifts.
  */
 public class SeraphBeam extends Entity {
     /** Ticks the thread follows, when it fires, and how long the beam stays. */
@@ -35,6 +36,9 @@ public class SeraphBeam extends Entity {
     private static final float DAMAGE = 2.0F;
     private static final int LIFT_TICKS = 60;
     private static final float RED_DAMAGE = 4.0F;
+    private static final float PILLAR_DAMAGE = 6.0F;
+    private static final EntityDataAccessor<Boolean> DATA_PILLAR =
+            SynchedEntityData.defineId(SeraphBeam.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_RED =
             SynchedEntityData.defineId(SeraphBeam.class, EntityDataSerializers.BOOLEAN);
 
@@ -57,6 +61,19 @@ public class SeraphBeam extends Entity {
         this.target = target;
         this.setPos(from);
         this.aim();
+    }
+
+    static SeraphBeam pillar(LivingEntity owner, Vec3 foot, double height, Level level) {
+        SeraphBeam pillar = new SeraphBeam(RodoviaRegistry.SERAPH_BEAM.get(), level);
+        pillar.owner = owner;
+        pillar.setPos(foot);
+        pillar.entityData.set(DATA_PILLAR, true);
+        pillar.entityData.set(DATA_END, new Vector3f(0.0F, (float) height, 0.0F));
+        return pillar;
+    }
+
+    public boolean isPillar() {
+        return this.entityData.get(DATA_PILLAR);
     }
 
     void redden() {
@@ -113,10 +130,22 @@ public class SeraphBeam extends Entity {
             if (!body.contains(from) && body.clip(from, to).isEmpty()) {
                 continue;
             }
-            if (victim.hurt(level.damageSources().indirectMagic(this, this.owner),
+            if (this.isPillar()) {
+                if (victim.hurt(level.damageSources().indirectMagic(this, this.owner), PILLAR_DAMAGE)) {
+                    victim.push(0.0, 0.5, 0.0);
+                    victim.hurtMarked = true;
+                }
+            } else if (victim.hurt(level.damageSources().indirectMagic(this, this.owner),
                     this.isRed() ? RED_DAMAGE : DAMAGE) && !this.isRed()) {
                 victim.addEffect(new MobEffectInstance(MobEffects.LEVITATION, LIFT_TICKS), this);
             }
+        }
+        if (this.isPillar()) {
+            // Many go off together, so each is quiet and light on particles; the sound is made once for the row
+            level.sendParticles(ParticleTypes.EXPLOSION, from.x, from.y + 0.4, from.z, 1, 0.0, 0.0, 0.0, 0.0);
+            level.sendParticles(SeraphHalo.LIGHT, from.x, from.y + 2.0, from.z, 12, 0.2, 1.6, 0.2, 0.0);
+            level.sendParticles(ParticleTypes.END_ROD, from.x, from.y + 0.5, from.z, 3, 0.1, 0.3, 0.1, 0.12);
+            return;
         }
         if (this.isRed()) {
             DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.6F, 0.02F, 0.04F), 1.5F);
@@ -157,6 +186,7 @@ public class SeraphBeam extends Entity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         builder.define(DATA_END, new Vector3f());
         builder.define(DATA_RED, false);
+        builder.define(DATA_PILLAR, false);
     }
 
     @Override

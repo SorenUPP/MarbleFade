@@ -3,7 +3,7 @@
 Run from the project folder after editing the model:
     python tools/convert_skeleton.py models/glacier/golem_1.bbmodel
 
-Writes assets/marblefadegolem/geo/ember.json, textures/entity/glacier/ember.png and
+Writes assets/marblefadegolem/mesh/ember.json, textures/entity/glacier/ember.png and
 ember_glow.png (the bright lava pixels, which glow in the dark).
 Keeps every bone, so the model's own "walk" and "attack" animations play in game.
 """
@@ -94,8 +94,8 @@ def main(source):
         animations[key] = {"length": animation["length"], "bones": channels}
 
     out = {"floor": round(min(lowest), 4), "facing": FACING, "bones": bones, "animations": animations}
-    (ASSETS / "geo/glacier").mkdir(parents=True, exist_ok=True)
-    (ASSETS / "geo/glacier/ember.json").write_text(json.dumps(out, separators=(",", ":")))
+    (ASSETS / "mesh/glacier").mkdir(parents=True, exist_ok=True)
+    (ASSETS / "mesh/glacier/ember.json").write_text(json.dumps(out, separators=(",", ":")))
     png = base64.b64decode(texture["source"].split(",", 1)[1])
     pixels = read_png(png)[2]
     write_png(ASSETS / "textures/entity/glacier/ember.png", [[recolour(p) for p in row] for row in pixels])

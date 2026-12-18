@@ -25,6 +25,10 @@ import java.util.List;
  *
  * Every other time it is the halo instead: eight copies fly out from her into a slowly turning ring round all the
  * players in the fight, and are called down one at a time, each at the next player, before she follows.
+ *
+ * The same dives also follow her everyday slam, one of two ways: two copies spring up from her sides and do it
+ * again (see echo), or three close the other sides of a square round the target, run round it, and rush in one at a
+ * time (see surround).
  */
 final class SeraphBarrage {
     /** How high above the ground she and her copies hang. */
@@ -44,7 +48,7 @@ final class SeraphBarrage {
     private static final int COPY_LEAVE = 8;
     private static final int COPY_THERE = 12;
     private static final int LAND = SeraphRageGoal.IMPACT;
-    private static final int GONE = LAND + 10;
+    private static final int GONE_AFTER = 10;
     private static final int RECOVER = 24;
     private static final double COPY_RADIUS = 3.0;
     private static final float COPY_DAMAGE = 8.0F;
@@ -54,18 +58,63 @@ final class SeraphBarrage {
             new Vector3f(1.0F, 0.15F, 0.15F), new Vector3f(0.2F, 0.0F, 0.02F), 1.5F);
     private static final DustParticleOptions BLOOD = new DustParticleOptions(new Vector3f(0.55F, 0.02F, 0.04F), 1.6F);
 
+    /**
+     * The echo of her slam: how far to her side a copy appears and how much further and higher it leaps, when it is at
+     * the top, starts down, is there and strikes, and how long after the first the second springs. They are far
+     * enough apart that the first blow's grace does not shield anyone from the second.
+     */
+    private static final double BESIDE = 1.6;
+    private static final double LEAP_OUT = 1.4;
+    private static final double LEAP_UP = 5.0;
+    private static final int LEAP_TOP = 14;
+    private static final int LEAP_DROP = 22;
+    private static final int LEAP_THERE = 26;
+    private static final int LEAP_LANDS = 28;
+    private static final int SECOND_AFTER = 12;
+
+    /**
+     * The square: how far from the target its sides are (or nearer, against a wall), how far a waiting copy runs in a
+     * tick and the most it moves to keep up with a target on the move, when the first copy rushes, the
+     * least between one and the next and how much more that may be, and from setting off to aim, leaving the ground,
+     * arriving and striking. The gap keeps one blow's grace from shielding anyone from the next.
+     */
+    private static final double SIDE = 8.0;
+    private static final double SIDE_CLOSE = 4.0;
+    private static final double RUN = 0.75;
+    private static final double RUN_MOST = 1.2;
+    /** How much of the way to a target on the move the circle's middle goes each tick, so it does not jerk about. */
+    private static final double FOLLOW = 0.25;
+    private static final int FIRST_RUSH = 34;
+    private static final int RUSH_APART = 13;
+    private static final int RUSH_UNEVEN = 6;
+    private static final int RUSH_AIM = 2;
+    private static final int RUSH_THERE = 10;
+    private static final int RUSH_LANDS = 12;
+
     /** One dive, hers or a copy's. */
     private static final class Dive {
         private final Seraph who;
         private final Vec3 from;
         /** Where it swings out to before diving: for her own, where she already is. */
-        private final Vec3 peel;
-        private final Vec3 to;
-        private final Vec3 spot;
+        private Vec3 peel;
+        private Vec3 to;
+        private Vec3 spot;
         private int ticks;
         /** When it starts down, and when it is there. */
         private int leave = LEAVE;
         private int there = LAND;
+        /** When it starts down after hanging where it swung out to, if it hangs at all, and when the blow is dealt. */
+        private int drop = LEAVE;
+        private int lands = LAND;
+        /** One of the square, standing until its turn: it has no aim until then. */
+        private boolean rushes;
+        private boolean aimed = true;
+        /** Where on the circle it has run to, and which way round it goes. */
+        private double angle;
+        private int way;
+        /** The middle of its circle, and the point its rush curves through. */
+        private Vec3 centre;
+        private Vec3 bend;
 
         private Dive(Seraph who, Vec3 from, Vec3 peel, Vec3 to, Vec3 spot) {
             this.who = who;
@@ -130,6 +179,8 @@ final class SeraphBarrage {
     private Dive own;
     private double height;
     private int ticks;
+    /** Ticks until the second echo springs. */
+    private int second;
 
     SeraphBarrage(Seraph seraph) {
         this.seraph = seraph;
@@ -168,7 +219,7 @@ final class SeraphBarrage {
         for (Dive dive : this.copies) {
             if (dive.who.isAlive()) {
                 this.advance(dive, COPY_RADIUS, this.halo ? HALO_DAMAGE : COPY_DAMAGE);
-                if (dive.ticks >= GONE) {
+                if (dive.ticks >= dive.lands + GONE_AFTER) {
                     dive.who.burst();
                 }
             }
@@ -225,6 +276,191 @@ final class SeraphBarrage {
         this.seraph.gliding = false;
     }
 
+    /** Her slam has landed: a copy springs from her right now, and one from her left shortly after. */
+    void echo(LivingEntity target) {
+        this.spring(target, -1);
+        this.second = SECOND_AFTER;
+    }
+
+    /** Carries the echoes on, whatever she has moved on to. */
+    void echoTick(LivingEntity target) {
+        ServerLevel level = (ServerLevel) this.seraph.level();
+        this.ripple(level);
+        if (this.second > 0 && --this.second == 0) {
+            this.spring(target, 1);
+        }
+        for (Dive dive : this.copies) {
+            if (!dive.who.isAlive()) {
+                continue;
+            }
+            if (dive.rushes) {
+                this.ready(dive, target);
+            }
+            this.advance(dive, COPY_RADIUS, COPY_DAMAGE);
+            if (!dive.rushes && dive.ticks == LEAP_DROP) {
+                // Out of the leap and into the punch, fist first
+                dive.who.setAttack(Seraph.PUNCHING);
+            } else if (!dive.rushes && dive.ticks < LEAP_TOP) {
+                level.sendParticles(BLOOD, dive.who.getX(), dive.who.getY() + 0.5, dive.who.getZ(), 8,
+                        0.25, 0.4, 0.25, 0.0);
+            }
+            if (dive.ticks >= dive.lands + GONE_AFTER) {
+                dive.who.burst();
+            }
+        }
+        this.copies.removeIf(dive -> !dive.who.isAlive());
+    }
+
+    /**
+     * Three copies appear on three sides of a square round the target, she herself holding the fourth, and rush in to
+     * slam one at a time in no set order.
+     */
+    void surround(LivingEntity target) {
+        Vec3 centre = this.under(target);
+        Vec3 own = this.seraph.position().subtract(centre);
+        double facing = Math.atan2(own.z, own.x);
+        List<Integer> sides = new ArrayList<>(List.of(1, 2, 3));
+        int when = FIRST_RUSH - RUSH_APART;
+        // All three run the same way round, so they stay spread out
+        int way = this.seraph.getRandom().nextBoolean() ? 1 : -1;
+        while (!sides.isEmpty()) {
+            int side = sides.remove(this.seraph.getRandom().nextInt(sides.size()));
+            double angle = facing + side * Math.PI / 2;
+            Seraph copy = this.seraph.copy();
+            copy.setFallState(Seraph.FALLEN);
+            Vec3 at = this.sideOf(copy, centre, angle, SIDE);
+            if (at == null) {
+                at = this.sideOf(copy, centre, angle, SIDE_CLOSE);
+            }
+            if (at == null) {
+                continue;
+            }
+            when += RUSH_APART + this.seraph.getRandom().nextInt(RUSH_UNEVEN);
+            copy.setPos(at);
+            this.face(copy, centre);
+            this.seraph.level().addFreshEntity(copy);
+            Dive dive = new Dive(copy, at, at, at, centre);
+            dive.rushes = true;
+            dive.aimed = false;
+            dive.angle = angle;
+            dive.way = way;
+            dive.centre = centre;
+            dive.leave = 0;
+            dive.drop = when;
+            dive.there = when + RUSH_THERE;
+            dive.lands = when + RUSH_LANDS;
+            this.copies.add(dive);
+            ((ServerLevel) this.seraph.level()).sendParticles(BLOOD, at.x, at.y + 1.3, at.z, 45,
+                    0.4, 0.8, 0.4, 0.0);
+        }
+        this.sound(SoundEvents.ILLUSIONER_MIRROR_MOVE, 2.0F, 0.5F);
+    }
+
+    /** On the ground that far out from the centre, or null if there is no standing there. */
+    private Vec3 sideOf(Seraph who, Vec3 centre, double angle, double out) {
+        Vec3 above = centre.add(Math.cos(angle) * out, 1.5, Math.sin(angle) * out);
+        Vec3 at = new Vec3(above.x, this.seraph.hoverHeight(above) - Seraph.HOVER, above.z);
+        return Math.abs(at.y - centre.y) <= 2.0
+                && this.seraph.level().noCollision(who, who.getType().getDimensions().makeBoundingBox(at)) ? at : null;
+    }
+
+    /** A copy of the square runs round the target until its turn, then fixes where it will strike and goes. */
+    private void ready(Dive dive, LivingEntity target) {
+        int next = dive.ticks + 1;
+        if (next > dive.drop) {
+            return;
+        }
+        this.run(dive, target);
+        if (next == dive.drop - RUSH_AIM) {
+            // It runs on as the fist goes up
+            dive.spot = this.under(target);
+            dive.aimed = true;
+            dive.who.setAttack(Seraph.PUNCHING);
+            this.sound(SoundEvents.GHAST_WARN, 1.0F, 1.5F);
+        }
+        if (next == dive.drop) {
+            // Off the circle in a curve that starts the way it was already running
+            double out = dive.angle + dive.way * Math.PI / 2;
+            dive.peel = dive.who.position();
+            dive.bend = dive.peel.add(Math.cos(out) * RUN * RUSH_THERE / 2, 0.0, Math.sin(out) * RUN * RUSH_THERE / 2);
+            dive.to = this.standing(dive.who, dive.spot, dive.bend);
+        }
+    }
+
+    /** A tick's running along the circle, facing the way it goes. It holds still where there is no ground for it. */
+    private void run(Dive dive, LivingEntity target) {
+        dive.centre = dive.centre.lerp(this.under(target), FOLLOW);
+        Vec3 centre = dive.centre;
+        double angle = dive.angle + dive.way * RUN / SIDE;
+        Vec3 next = this.sideOf(dive.who, centre, angle, SIDE);
+        if (next == null) {
+            next = this.sideOf(dive.who, centre, angle, SIDE_CLOSE);
+        }
+        dive.angle = angle;
+        if (next == null) {
+            this.face(dive.who, centre);
+            return;
+        }
+        Vec3 step = next.subtract(dive.who.position());
+        if (step.length() > RUN_MOST) {
+            step = step.normalize().scale(RUN_MOST);
+        }
+        Vec3 to = dive.who.position().add(step);
+        this.face(dive.who, to);
+        dive.who.setPos(to);
+        ((ServerLevel) this.seraph.level()).sendParticles(BLOOD, to.x, to.y + 0.3, to.z, 3, 0.2, 0.2, 0.2, 0.0);
+    }
+
+    /** Whether any copy is still to strike or to go. */
+    boolean echoing() {
+        return this.second > 0 || !this.copies.isEmpty();
+    }
+
+    void stopEcho() {
+        for (Dive dive : this.copies) {
+            if (dive.who.isAlive()) {
+                dive.who.burst();
+            }
+        }
+        this.copies.clear();
+        this.waves.clear();
+        this.second = 0;
+    }
+
+    /** A copy leaps up from one side of her, hangs, and comes down on where the target stood as it left. */
+    private void spring(LivingEntity target, int hand) {
+        Vec3 spot = this.under(target);
+        Vec3 ahead = Vec3.directionFromRotation(0.0F, this.seraph.yBodyRot);
+        Vec3 side = new Vec3(ahead.z, 0.0, -ahead.x).scale(hand);
+        Seraph copy = this.seraph.copy();
+        copy.setFallState(Seraph.FALLEN);
+        Vec3 from = this.seraph.position().add(side.scale(BESIDE));
+        if (!this.seraph.level().noCollision(copy, copy.getType().getDimensions().makeBoundingBox(from))) {
+            from = this.seraph.position();
+        }
+        // As high as there is room for
+        Vec3 top = from.add(side.scale(LEAP_OUT)).add(0.0, LEAP_UP, 0.0);
+        for (double up = LEAP_UP; up > 0.0
+                && !this.seraph.level().noCollision(copy, copy.getType().getDimensions().makeBoundingBox(top));
+             up -= 1.0) {
+            top = from.add(0.0, up - 1.0, 0.0);
+        }
+        copy.setPos(from);
+        this.face(copy, spot);
+        copy.setAttack(Seraph.SOARING);
+        this.seraph.level().addFreshEntity(copy);
+        Dive dive = new Dive(copy, from, top, this.standing(copy, spot, top), spot);
+        dive.leave = LEAP_TOP;
+        dive.drop = LEAP_DROP;
+        dive.there = LEAP_THERE;
+        dive.lands = LEAP_LANDS;
+        this.copies.add(dive);
+        ((ServerLevel) this.seraph.level()).sendParticles(BLOOD, from.x, from.y + 0.2, from.z, 45,
+                0.5, 0.1, 0.5, 0.0);
+        this.sound(SoundEvents.ILLUSIONER_MIRROR_MOVE, 2.0F, 0.6F);
+        this.sound(SoundEvents.GHAST_WARN, 1.0F, 1.2F);
+    }
+
     /** One of her splits off: out to a side of her, or above, and from there down at the target. */
     private void sendCopy(LivingEntity target, int index) {
         Vec3 spot = this.under(target);
@@ -246,7 +482,7 @@ final class SeraphBarrage {
         copy.setAttack(Seraph.PUNCHING);
         this.seraph.level().addFreshEntity(copy);
         Dive dive = new Dive(copy, from, peel, this.standing(copy, spot, peel), spot);
-        dive.leave = COPY_LEAVE;
+        dive.leave = dive.drop = COPY_LEAVE;
         dive.there = COPY_THERE;
         this.copies.add(dive);
         ((ServerLevel) this.seraph.level()).sendParticles(BLOOD, from.x, from.y + 1.3, from.z, 40,
@@ -334,7 +570,7 @@ final class SeraphBarrage {
         this.face(copy, spot);
         copy.setAttack(Seraph.PUNCHING);
         Dive dive = new Dive(copy, from, from, this.standing(copy, spot, from), spot);
-        dive.leave = COPY_LEAVE;
+        dive.leave = dive.drop = COPY_LEAVE;
         dive.there = COPY_THERE;
         this.copies.add(dive);
         this.sound(SoundEvents.GHAST_WARN, 1.0F, 1.4F);
@@ -403,7 +639,7 @@ final class SeraphBarrage {
     private void advance(Dive dive, double radius, float damage) {
         dive.ticks++;
         ServerLevel level = (ServerLevel) this.seraph.level();
-        if (dive.ticks < LAND) {
+        if (dive.ticks < dive.lands && dive.aimed) {
             // The rim of what the blow will reach
             for (int i = 0; i < 10; i++) {
                 double angle = (i + dive.ticks * 0.13) * Math.PI / 5;
@@ -415,36 +651,35 @@ final class SeraphBarrage {
             double share = (double) dive.ticks / dive.leave;
             // Quick out, slowing as it gets there
             dive.who.setPos(dive.from.lerp(dive.peel, share * (2.0 - share)));
-        } else if (dive.ticks <= dive.there) {
-            double share = (double) (dive.ticks - dive.leave) / (dive.there - dive.leave);
-            dive.who.setPos(dive.peel.lerp(dive.to, share * share));
+        } else if (dive.ticks > dive.drop && dive.ticks <= dive.there) {
+            double share = (double) (dive.ticks - dive.drop) / (dive.there - dive.drop);
+            if (dive.rushes) {
+                Vec3 next = dive.peel.lerp(dive.bend, share).lerp(dive.bend.lerp(dive.to, share), share);
+                this.face(dive.who, share < 1.0 ? next : dive.spot);
+                dive.who.setPos(next);
+            } else {
+                dive.who.setPos(dive.peel.lerp(dive.to, share * share));
+            }
             level.sendParticles(BLOOD, dive.who.getX(), dive.who.getY() + 1.3, dive.who.getZ(), 10,
                     0.3, 0.6, 0.3, 0.0);
         }
-        if (dive.ticks == LAND) {
+        if (dive.ticks == dive.lands) {
             SeraphRageGoal.slam(this.seraph, dive.spot, radius, damage);
             this.blast(level, dive.spot, radius);
             this.waves.add(new Wave(dive.spot, radius));
         }
     }
 
-    /** The burst of a diving blow. All light, smoke and sound: nothing is broken. */
+    /** A diving blow lands harder than a slam: a geyser goes up with it. All sight and sound: nothing is broken. */
     private void blast(ServerLevel level, Vec3 at, double radius) {
         double x = at.x, y = at.y, z = at.z;
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y + 0.5, z, 1, 0.0, 0.0, 0.0, 0.0);
-        level.sendParticles(ParticleTypes.FLASH, x, y + 1.0, z, 1, 0.0, 0.0, 0.0, 0.0);
-        level.sendParticles(ParticleTypes.LAVA, x, y + 0.3, z, 24, radius * 0.3, 0.1, radius * 0.3, 0.0);
+        BloodBurst.ring(level, at.add(0.0, 0.04, 0.0), radius * 2.0);
+        for (int i = 1; i <= 3; i++) {
+            BloodBurst.splash(level, at.add(0.0, i * 1.3, 0.0), radius * (1.2 - i * 0.2));
+        }
+        BloodBurst.spray(level, at.add(0.0, 0.5, 0.0), 45, 0.2, 1.4);
         // A column of blood thrown up
         level.sendParticles(SURGE, x, y + 2.0, z, 90, 0.35, 1.5, 0.35, 0.0);
-        // A count of none sends one particle flying the way given
-        for (int i = 0; i < 40; i++) {
-            double angle = i * Math.PI / 20;
-            double dx = Math.cos(angle), dz = Math.sin(angle);
-            level.sendParticles(ParticleTypes.LARGE_SMOKE, x + dx, y + 0.2, z + dz, 0, dx, 0.02, dz,
-                    radius * 0.09);
-            level.sendParticles(ParticleTypes.FLAME, x + dx * 0.5, y + 0.3, z + dz * 0.5, 0, dx, 0.15, dz,
-                    radius * 0.08);
-        }
         // Chunks of whatever she hit
         BlockState ground = level.getBlockState(BlockPos.containing(x, y - 0.1, z));
         if (ground.getRenderShape() != RenderShape.INVISIBLE) {

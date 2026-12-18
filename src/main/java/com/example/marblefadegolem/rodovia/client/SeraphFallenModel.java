@@ -24,7 +24,7 @@ import java.io.UncheckedIOException;
  */
 public class SeraphFallenModel extends EntityModel<Seraph> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "geo/rodovia/seraphfallen.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/rodovia/seraphfallen.json");
     /** How far she stoops, in radians. */
     private static final float HUNCH = 0.65F;
     /** Ticks she takes to come up out of the landing. */
@@ -47,6 +47,8 @@ public class SeraphFallenModel extends EntityModel<Seraph> {
     private final QuadPart skirt;
     private final QuadPart ribbons;
     private final QuadPart locks;
+    private final QuadPart rightWing;
+    private final QuadPart leftWing;
     /** The stoop of her upper half, and how far her bent knees let her down, in pixels. */
     private float stoop;
     private float sink;
@@ -72,6 +74,8 @@ public class SeraphFallenModel extends EntityModel<Seraph> {
         this.skirt = part(json, "skirt");
         this.ribbons = part(json, "ribbons");
         this.locks = part(json, "locks");
+        this.rightWing = part(json, "right_wing");
+        this.leftWing = part(json, "left_wing");
     }
 
     private static QuadPart part(JsonObject json, String name) {
@@ -103,14 +107,23 @@ public class SeraphFallenModel extends EntityModel<Seraph> {
         this.sink = plunging ? 0.0F
                 : THIGH * (1.0F - Mth.cos(thigh)) + SHIN * (1.0F - Mth.cos(thigh + shin));
 
-        // Short dragging steps
+        // Short dragging steps, which break into a long low run when she moves fast (her copies circling)
         float dash = seraph.dashAmount(partialTick);
         float walk = Math.min(1.0F, limbSwingAmount * 2.5F) * (1.0F - punch) * (1.0F - dash);
-        float stride = Mth.sin(limbSwing * 1.4F) * 0.35F * walk;
+        // The legs keep going under a raised fist, until the blow itself. Their pace is set by the clock, not by the
+        // ground covered, or at this speed they would only flicker
+        float run = Mth.clamp((limbSwingAmount - 0.5F) * 2.5F, 0.0F, 1.0F) * (1.0F - punch * strike) * (1.0F - dash)
+                * (1.0F - seraph.soarAmount(partialTick));
+        float beat = ageInTicks * 0.8F + seraph.getId();
+        float stride = Mth.lerp(run, Mth.sin(limbSwing * 1.4F) * 0.35F * walk, Mth.sin(beat) * 0.8F);
+        // The knee folds as its leg swings through to the front, and she rises between footfalls
+        float fold = Mth.cos(beat) * 1.3F * run;
+        this.stoop += run * 0.35F;
+        this.sink -= Math.abs(Mth.cos(beat)) * 1.5F * run;
         this.leftLeg.xRot = thigh + stride;
-        this.leftShin.xRot = shin + Math.max(0.0F, -stride);
+        this.leftShin.xRot = shin + Math.max(0.0F, -stride) * (1.0F - run) + Math.max(0.0F, -fold);
         this.rightLeg.xRot = thigh - stride;
-        this.rightShin.xRot = shin + Math.max(0.0F, stride);
+        this.rightShin.xRot = shin + Math.max(0.0F, stride) * (1.0F - run) + Math.max(0.0F, fold);
         this.leftLeg.zRot = 0.03F;
         this.rightLeg.zRot = -0.03F;
 
@@ -136,6 +149,10 @@ public class SeraphFallenModel extends EntityModel<Seraph> {
         this.rightArm.zRot = -this.leftArm.zRot;
         this.leftForearm.xRot = -0.18F + Mth.sin(ageInTicks * 0.07F - 1.0F) * 0.05F;
         this.rightForearm.xRot = -0.12F - Mth.sin(ageInTicks * 0.07F - 1.4F) * 0.05F;
+
+        // Running, her claws stream out behind her
+        this.leftArm.xRot = Mth.lerp(run, this.leftArm.xRot, 0.9F - this.stoop - stride * 0.2F);
+        this.rightArm.xRot = Mth.lerp(run, this.rightArm.xRot, 0.9F - this.stoop + stride * 0.2F);
 
         if (punch > 0.001F) {
             // Held as angles from straight down, whatever her back does
@@ -203,6 +220,14 @@ public class SeraphFallenModel extends EntityModel<Seraph> {
 
         this.skirt.xRot = plunging ? 0.35F : -0.04F;
         this.ribbons.xRot = plunging ? 1.2F : Mth.lerp(soar, 0.2F + landing * 0.5F, 0.6F);
+        // Her broken wings drag with her breathing, and now and then one jerks as if it still tried to fly
+        float jerk = Math.max(0.0F, Mth.sin(ageInTicks * 0.045F) - 0.92F) / 0.08F;
+        this.rightWing.zRot = breath * 0.035F + Mth.sin(ageInTicks * 1.7F) * 0.09F * jerk;
+        this.leftWing.zRot = -breath * 0.025F;
+        this.rightWing.yRot = limbSwingAmount * Mth.sin(limbSwing) * 0.12F;
+        this.leftWing.yRot = this.rightWing.yRot - Mth.sin(ageInTicks * 2.0F + 1.0F) * 0.07F * jerk;
+        // Trailing behind her as she comes down head first, and in the dash
+        this.rightWing.xRot = this.leftWing.xRot = plunging ? 0.7F : dash * 0.35F;
         if (seraph.deathTime > 0) {
             this.dying(seraph, partialTick, ageInTicks);
             this.locks.xRot = -this.head.xRot - this.stoop;
@@ -226,6 +251,8 @@ public class SeraphFallenModel extends EntityModel<Seraph> {
         this.leftShin.xRot = Mth.lerp(thrown, this.leftShin.xRot, 0.4F);
         this.rightShin.xRot = Mth.lerp(thrown, this.rightShin.xRot, 0.8F);
         this.ribbons.xRot = Mth.lerp(thrown, this.ribbons.xRot, 0.5F) + shake;
+        this.rightWing.zRot += shake;
+        this.leftWing.zRot -= shake;
         // Up off the ground, in pixels; the model's down is positive
         this.sink = Mth.lerp(thrown, this.sink, -14.0F * death);
     }
@@ -246,6 +273,8 @@ public class SeraphFallenModel extends EntityModel<Seraph> {
         poseStack.mulPose(Axis.XP.rotation(this.stoop));
         poseStack.translate(0.0F, -hips, -this.body.pivot.z);
         this.body.render(poseStack, consumer, packedLight, packedOverlay, color);
+        this.rightWing.render(poseStack, consumer, packedLight, packedOverlay, color);
+        this.leftWing.render(poseStack, consumer, packedLight, packedOverlay, color);
         limb(this.head, this.hair, poseStack, consumer, packedLight, packedOverlay, color);
         limb(this.head, this.locks, poseStack, consumer, packedLight, packedOverlay, color);
         limb(this.rightArm, this.rightForearm, poseStack, consumer, packedLight, packedOverlay, color);
