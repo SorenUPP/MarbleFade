@@ -1,6 +1,6 @@
 # MarbleFade
 
-A NeoForge mod for Minecraft 1.21.1 that adds bosses: a golem twin fight, a chained lone golem and a fallen angel.
+A NeoForge mod for Minecraft 1.21.1 that adds bosses: a golem twin fight, a chained lone golem, a fallen angel and a spider queen mini boss.
 
 ## Bosses
 
@@ -33,10 +33,20 @@ A blindfolded, winged angel who never walks: she hovers and fights with light.
 
 Spawn her with the **Rodovia Spawn Egg** from the creative spawn eggs tab. Her attacks never change blocks.
 
+### Spider Queen (mini boss)
+
+A broodmother twice the size of a spider. She never bites.
+
+- **Web:** she rears up and spits web. A hit deals damage and holds you in place for three seconds, while she backs away. A shield blocks it.
+- **Brood:** every tenth hit she takes calls three small, fast green cave spiders and one big armored spider. No new brood comes while any of them are left.
+- Her young vanish after 45 seconds, or when she dies.
+
+Spawn her with the **Spider Queen Spawn Egg** from the creative spawn eggs tab. Her attacks never change blocks.
+
 ## Requirements
 
 - Minecraft 1.21.1
-- NeoForge 21.1.268 or newer
+- NeoForge 21.1.229 or newer
 - Java 21
 
 ## Building
@@ -51,12 +61,12 @@ The mod is written to `build/libs/Marblefade.jar`. To start a development client
 
 Each boss has its own folder, and `shared` holds what more than one of them uses.
 
-| Part | Glacier and Ember | Harrow | Rodovia |
-| --- | --- | --- | --- |
-| Code, in `src/main/java/com/example/marblefadegolem/` | `glacier/` | `harrow/` | `rodovia/` |
-| Models, textures and sounds, in `src/main/resources/assets/marblefadegolem/` | `.../glacier/` | `.../harrow/` | `.../rodovia/` |
-| Blockbench sources | `models/glacier/` | `models/harrow/` | `models/rodovia/` |
-| Generator scripts | `tools/glacier/` | `tools/harrow/` | `tools/rodovia/` |
+| Part | Glacier and Ember | Harrow | Rodovia | Spider Queen |
+| --- | --- | --- | --- | --- |
+| Code, in `src/main/java/com/example/marblefadegolem/` | `glacier/` | `harrow/` | `rodovia/` | `spiderqueen/` |
+| Models, textures and sounds, in `src/main/resources/assets/marblefadegolem/` | `.../glacier/` | `.../harrow/` | `.../rodovia/` | `.../spiderqueen/` |
+| Blockbench sources | `models/glacier/` | `models/harrow/` | `models/rodovia/` | `models/spiderqueen/` |
+| Generator scripts | `tools/glacier/` | `tools/harrow/` | `tools/rodovia/` | `tools/spiderqueen/` |
 
 Inside each code folder, `entity` is how the boss behaves, `client` is how it looks, and `registry` is what it adds to the game. Rodovia's classes are named `Seraph*`, her first name.
 
@@ -69,8 +79,11 @@ python tools/shared/convert_bbmodel.py "models/glacier/evil golem .bbmodel"
 python tools/glacier/convert_skeleton.py models/glacier/golem_1.bbmodel
 python tools/glacier/make_rage.py
 python tools/glacier/make_ember_rage.py
-python tools/shared/convert_bbmodel.py models/harrow/chainedgolem.bbmodel chainedgolem
+python tools/shared/convert_bbmodel.py models/harrow/evilpumpkingolem.bbmodel evilpumpkingolem
 python tools/shared/convert_bbmodel.py models/rodovia/seraph.bbmodel seraph
+python tools/shared/convert_bbmodel.py models/spiderqueen/webshot.bbmodel webshot
+python tools/shared/convert_bbmodel.py models/spiderqueen/webwrap.bbmodel webwrap
+python tools/spiderqueen/make_skins.py
 ```
 
 ## License
