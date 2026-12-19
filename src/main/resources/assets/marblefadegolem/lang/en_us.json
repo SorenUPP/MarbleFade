@@ -20,5 +20,11 @@
   "entity.marblefadegolem.seraph_cage": "Rodovia's Cage",
   "entity.marblefadegolem.seraph_beam": "Rodovia's Ray",
   "subtitles.marblefadegolem.seraph_laugh": "Rodovia laughs",
-  "item.marblefadegolem.seraph_spawn_egg": "Rodovia Spawn Egg"
+  "item.marblefadegolem.seraph_spawn_egg": "Rodovia Spawn Egg",
+  "entity.marblefadegolem.spider_queen": "Spider Queen",
+  "entity.marblefadegolem.spiderling": "Cave Spiderling",
+  "entity.marblefadegolem.armored_spiderling": "Armored Spiderling",
+  "entity.marblefadegolem.web_shot": "Web",
+  "entity.marblefadegolem.web_wrap": "Web",
+  "item.marblefadegolem.spider_queen_spawn_egg": "Spider Queen Spawn Egg"
 }

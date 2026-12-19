@@ -7,14 +7,11 @@ import com.example.marblefadegolem.shared.client.QuadPart;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -25,12 +22,12 @@ import java.util.List;
 import static com.example.marblefadegolem.harrow.entity.HarrowAttacks.*;
 
 /**
- * Draws the design exported from models/harrow/chainedgolem.bbmodel: a slow, heavy trudge with the arms hanging, and pupils
- * that stay on whoever is looking, like a guardian's eye. Also poses his attacks.
+ * Draws the design exported from models/harrow/evilpumpkingolem.bbmodel: a slow, heavy trudge with the arms hanging.
+ * Also poses his attacks.
  */
 public class ChainedGolemModel extends EntityModel<ChainedGolem> {
     private static final ResourceLocation GEOMETRY =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/harrow/chainedgolem.json");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "mesh/harrow/evilpumpkingolem.json");
 
     /** How the arms are held forward while the sword is out and no move is under way. */
     private static final float HOLD = -0.5F;
@@ -38,7 +35,7 @@ public class ChainedGolemModel extends EntityModel<ChainedGolem> {
     private static final float HILT = 3.2F / 16;
 
     /** The middle of the right fist at rest, in blocks, from the geometry. */
-    private static final Vector3f FIST = new Vector3f(-12.75F, 17.1F, -13.5F).div(16);
+    private static final Vector3f FIST = new Vector3f(-12.75F, 16.75F, -1.5F).div(16);
 
     private final QuadPart body;
     private final QuadPart head;
@@ -46,10 +43,6 @@ public class ChainedGolemModel extends EntityModel<ChainedGolem> {
     private final QuadPart leftArm;
     private final QuadPart rightLeg;
     private final QuadPart leftLeg;
-    private final QuadPart pupils;
-    /** The long crystal on its back, until he tears it off. */
-    private final QuadPart backShard;
-    private boolean shardOnBack = true;
     /** Everything above the hips tipping forward, and turning. */
     private float lean;
     private float twist;
@@ -69,8 +62,6 @@ public class ChainedGolemModel extends EntityModel<ChainedGolem> {
         this.leftArm = QuadPart.read(json.getAsJsonObject("left_arm"));
         this.rightLeg = QuadPart.read(json.getAsJsonObject("right_leg"));
         this.leftLeg = QuadPart.read(json.getAsJsonObject("left_leg"));
-        this.pupils = QuadPart.read(json.getAsJsonObject("pupils"));
-        this.backShard = QuadPart.read(json.getAsJsonObject("back_shard"));
     }
 
     @Override
@@ -96,7 +87,6 @@ public class ChainedGolemModel extends EntityModel<ChainedGolem> {
         this.twist = 0.0F;
         this.rightArm.yRot = 0.0F;
         this.leftArm.yRot = 0.0F;
-        this.shardOnBack = !golem.hasSword(ageInTicks - golem.tickCount);
         float partialTick = ageInTicks - golem.tickCount;
         this.bothHands = !golem.hasSword(partialTick) ? 0.0F
                 : golem.getMove() != HarrowAttacks.Move.SCREAM ? 1.0F
@@ -112,8 +102,6 @@ public class ChainedGolemModel extends EntityModel<ChainedGolem> {
             this.closeOnHilt(this.rightArm, -1.0F);
             this.closeOnHilt(this.leftArm, 1.0F);
         }
-
-        this.lookAtViewer(golem, ageInTicks - golem.tickCount);
     }
 
     /**
@@ -296,32 +284,6 @@ public class ChainedGolemModel extends EntityModel<ChainedGolem> {
         poseStack.translate(FIST.x, FIST.y, FIST.z);
     }
 
-    /** Slides the pupils toward the camera, as far as the sockets allow. */
-    private void lookAtViewer(ChainedGolem golem, float partialTick) {
-        this.pupils.xRot = this.head.xRot;
-        this.pupils.yRot = this.head.yRot;
-        this.pupils.shiftX = 0.0F;
-        this.pupils.shiftY = 0.0F;
-        Entity viewer = Minecraft.getInstance().getCameraEntity();
-        if (viewer == null || !golem.isAlive()) {
-            return;
-        }
-        Vec3 to = viewer.getEyePosition(partialTick).subtract(golem.getEyePosition(partialTick));
-        float yaw = (float) Mth.atan2(to.z, to.x) * Mth.RAD_TO_DEG - 90.0F;
-        float turn = Mth.wrapDegrees(yaw - Mth.rotLerp(partialTick, golem.yHeadRotO, golem.yHeadRot));
-        double rise = Math.atan2(to.y, to.horizontalDistance());
-        // Model x grows toward the golem's left and y grows downwards
-        this.pupils.shiftX = -Mth.clamp(turn / 40.0F, -1.0F, 1.0F) * 0.9F;
-        this.pupils.shiftY = -Mth.clamp((float) rise * 1.6F, -1.0F, 1.0F) * 0.6F;
-    }
-
-    /** Where the eye on one side is, after moving the pose stack with the head. */
-    Vector3f followEye(PoseStack poseStack, int side) {
-        this.bow(poseStack);
-        this.head.follow(poseStack);
-        return this.pupils.middle(side);
-    }
-
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer consumer, int packedLight,
                                int packedOverlay, int color) {
@@ -329,11 +291,8 @@ public class ChainedGolemModel extends EntityModel<ChainedGolem> {
         this.leftLeg.render(poseStack, consumer, packedLight, packedOverlay, color);
         poseStack.pushPose();
         this.bow(poseStack);
-        for (QuadPart part : List.of(this.body, this.head, this.rightArm, this.leftArm, this.pupils)) {
+        for (QuadPart part : List.of(this.body, this.head, this.rightArm, this.leftArm)) {
             part.render(poseStack, consumer, packedLight, packedOverlay, color);
-        }
-        if (this.shardOnBack) {
-            this.backShard.render(poseStack, consumer, packedLight, packedOverlay, color);
         }
         poseStack.popPose();
     }

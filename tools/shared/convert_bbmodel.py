@@ -28,7 +28,11 @@ PIVOTS = {"body": (0, 25, -1.5), "head": (0, 49, -2.5), "right_arm": (11, 46, -1
 
 
 # Models whose group names are the animated parts and whose group origins are their joints
-JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen")
+JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen",
+           "webshot", "webwrap")
+
+# Models drawn as painted, with no glowing eyes
+NO_GLOW = ("evilpumpkingolem",)
 
 
 def read_png(data):
@@ -214,7 +218,7 @@ def main(source, name="glacier"):
         (ASSETS / folder / boss).mkdir(parents=True, exist_ok=True)
     (ASSETS / f"mesh/{boss}/{name}.json").write_text(json.dumps(out, separators=(",", ":")))
     write_png(ASSETS / f"textures/entity/{boss}/{name}.png", atlas)
-    if name in JOINTED:
+    if name in JOINTED or name in NO_GLOW:
         return
     # Bright cyan pixels (the eyes) glow in the dark
     write_png(ASSETS / f"textures/entity/{boss}/{name}_glow.png",
@@ -244,5 +248,5 @@ def corrupt(name, boss="harrow"):
 
 if __name__ == "__main__":
     main(*sys.argv[1:3])
-    if sys.argv[2:3] in (["chainedgolem"], ["harrowsword"]):
+    if sys.argv[2:3] in (["evilpumpkingolem"], ["harrowsword"]):
         corrupt(sys.argv[2])

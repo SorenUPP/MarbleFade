@@ -6,7 +6,6 @@ import com.example.marblefadegolem.harrow.entity.HarrowAttacks;
 import com.example.marblefadegolem.shared.client.IceSpikes;
 import com.example.marblefadegolem.shared.client.QuadPart;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
@@ -14,7 +13,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
-import net.minecraft.client.renderer.entity.layers.EyesLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.particles.ColorParticleOption;
@@ -36,33 +34,14 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 public class ChainedGolemRenderer extends MobRenderer<ChainedGolem, ChainedGolemModel> {
-    private static final ResourceLocation TEXTURE = texture("chainedgolem");
+    private static final ResourceLocation TEXTURE = texture("evilpumpkingolem");
 
-    private static final ResourceLocation CORRUPT_TEXTURE = texture("chainedgolem_corrupt");
+    private static final ResourceLocation CORRUPT_TEXTURE = texture("evilpumpkingolem_corrupt");
 
     public ChainedGolemRenderer(EntityRendererProvider.Context context) {
         super(context, new ChainedGolemModel(context.getResourceManager()), 1.0F);
-        this.addLayer(new EyeHalo(this));
         this.addLayer(new HeldCrystal(this));
         this.addLayer(new HeldSword(this, context.getResourceManager()));
-        RenderType glow = RenderType.eyes(texture("chainedgolem_glow"));
-        RenderType corruptGlow = RenderType.eyes(texture("chainedgolem_corrupt_glow"));
-        // The cold fire in the pumpkin glows in the dark; the dark pupils in front of it hide their part
-        this.addLayer(new EyesLayer<ChainedGolem, ChainedGolemModel>(this) {
-            @Override
-            public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ChainedGolem golem,
-                               float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
-                               float netHeadYaw, float headPitch) {
-                this.getParentModel().renderToBuffer(poseStack,
-                        buffer.getBuffer(golem.isCorrupted() ? corruptGlow : glow), LightTexture.FULL_SKY,
-                        OverlayTexture.NO_OVERLAY);
-            }
-
-            @Override
-            public RenderType renderType() {
-                return glow;
-            }
-        });
     }
 
     /** The crystal torn from his back, carried in the right fist until it shatters. */
@@ -225,48 +204,6 @@ public class ChainedGolemRenderer extends MobRenderer<ChainedGolem, ChainedGolem
 
     private static ResourceLocation texture(String name) {
         return ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/harrow/" + name + ".png");
-    }
-
-    /** A soft pulsing light around each eye. */
-    private static class EyeHalo extends RenderLayer<ChainedGolem, ChainedGolemModel> {
-        private static final RenderType HALO = RenderType.entityTranslucentEmissive(texture("chainedgolem_halo"));
-        private static final RenderType CORRUPT_HALO =
-                RenderType.entityTranslucentEmissive(texture("chainedgolem_corrupt_halo"));
-        private static final float RADIUS = 3.2F / 16.0F;
-        /** How far in front of the pupil, clear of the pumpkin's skin. */
-        private static final float OUT = 2.2F / 16.0F;
-
-        EyeHalo(ChainedGolemRenderer parent) {
-            super(parent);
-        }
-
-        @Override
-        public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight, ChainedGolem golem,
-                           float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
-                           float netHeadYaw, float headPitch) {
-            if (golem.isInvisible() || !golem.isAlive()) {
-                return;
-            }
-            RenderType halo = golem.isCorrupted() ? CORRUPT_HALO : HALO;
-            int alpha = (int) (200 + 55 * Mth.sin(ageInTicks * 0.12F));
-            VertexConsumer consumer = buffer.getBuffer(halo);
-            for (int side = -1; side <= 1; side += 2) {
-                poseStack.pushPose();
-                Vector3f eye = this.getParentModel().followEye(poseStack, side);
-                PoseStack.Pose pose = poseStack.last();
-                for (int corner = 0; corner < 4; corner++) {
-                    float u = corner == 0 || corner == 1 ? 0.0F : 1.0F;
-                    float v = corner == 1 || corner == 2 ? 1.0F : 0.0F;
-                    consumer.addVertex(pose, eye.x + (u * 2 - 1) * RADIUS, eye.y + (v * 2 - 1) * RADIUS, eye.z - OUT)
-                            .setColor(255, 255, 255, alpha)
-                            .setUv(u, v)
-                            .setOverlay(OverlayTexture.NO_OVERLAY)
-                            .setLight(LightTexture.FULL_BRIGHT)
-                            .setNormal(pose, 0.0F, 0.0F, -1.0F);
-                }
-                poseStack.popPose();
-            }
-        }
     }
 
     @Override
