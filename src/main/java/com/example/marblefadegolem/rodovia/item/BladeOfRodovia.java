@@ -1,5 +1,7 @@
 package com.example.marblefadegolem.rodovia.item;
 
+import net.minecraft.world.entity.Entity;
+import com.example.marblefadegolem.shared.entity.RelicDrop;
 import com.example.marblefadegolem.MarbleFadeGolem;
 import com.example.marblefadegolem.rodovia.entity.SeraphSpear;
 import com.example.marblefadegolem.rodovia.registry.RodoviaRegistry;
@@ -154,5 +156,16 @@ public class BladeOfRodovia extends SwordItem {
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("item.marblefadegolem.blade_of_rodovia.light").withStyle(ChatFormatting.YELLOW));
         tooltip.add(Component.translatable("item.marblefadegolem.blade_of_rodovia.dark").withStyle(ChatFormatting.DARK_RED));
+    }
+
+    @Override
+    public boolean hasCustomEntity(ItemStack stack) {
+        return true;
+    }
+
+    /** Dropped, it falls as a thing with weight. */
+    @Override
+    public Entity createEntity(Level level, Entity location, ItemStack stack) {
+        return RelicDrop.from(level, location);
     }
 }

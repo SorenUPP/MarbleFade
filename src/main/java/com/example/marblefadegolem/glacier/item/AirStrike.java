@@ -65,6 +65,9 @@ public final class AirStrike {
 
     /** On the client: who is in the middle of one, by entity id, and when each began. Read by the renderer. */
     public static final Map<Integer, Long> SHOWN = new ConcurrentHashMap<>();
+    /** On the client: who is holding the key, by entity id, so that their charge can be seen. */
+    public static final Map<Integer, Charge> CHARGING = new ConcurrentHashMap<>();
+    private static final int ENDED = 0, BEGAN = 1, GATHERING = 2, LET_GO = 3;
     private static final Map<UUID, Strike> STRIKES = new HashMap<>();
     private static final Map<UUID, Integer> LANDING = new HashMap<>();
 
@@ -90,11 +93,26 @@ public final class AirStrike {
         }
     }
 
-    /** Tells the clients that can see someone that their strike began or ended. */
-    public record State(int entity, boolean active) implements CustomPacketPayload {
+    /** A charge as the client sees it: when it began, and when it was let go, or -1 while it is still held. */
+    public record Charge(long began, long released) {
+    }
+
+    /** The key went down or came up, for the others to see. */
+    public record Gather(boolean held) implements CustomPacketPayload {
+        public static final Type<Gather> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "air_strike_gather"));
+        static final StreamCodec<ByteBuf, Gather> CODEC = StreamCodec.composite(ByteBufCodecs.BOOL, Gather::held, Gather::new);
+
+        @Override
+        public Type<Gather> type() {
+            return TYPE;
+        }
+    }
+
+    /** Tells the clients that can see someone how far their strike has got. */
+    public record State(int entity, int stage) implements CustomPacketPayload {
         static final Type<State> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "air_strike_state"));
         static final StreamCodec<ByteBuf, State> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, State::entity,
-                ByteBufCodecs.BOOL, State::active, State::new);
+                ByteBufCodecs.VAR_INT, State::stage, State::new);
 
         @Override
         public Type<State> type() {
@@ -112,10 +130,23 @@ public final class AirStrike {
                 }
             });
             network.playToClient(State.TYPE, State.CODEC, (payload, context) -> {
-                if (payload.active()) {
-                    SHOWN.put(payload.entity(), context.player().level().getGameTime());
-                } else {
-                    SHOWN.remove(payload.entity());
+                long now = context.player().level().getGameTime();
+                switch (payload.stage()) {
+                    case BEGAN -> {
+                        CHARGING.remove(payload.entity());
+                        SHOWN.put(payload.entity(), now);
+                    }
+                    case ENDED -> SHOWN.remove(payload.entity());
+                    case GATHERING -> gathering(payload.entity(), now);
+                    case LET_GO -> letGo(payload.entity(), now);
+                    default -> {
+                    }
+                }
+            });
+            network.playToServer(Gather.TYPE, Gather.CODEC, (payload, context) -> {
+                if (context.player() instanceof ServerPlayer player && (!payload.held() || wearing(player))) {
+                    // Not back to the one holding the key, who has seen to their own
+                    tell(player, payload.held() ? GATHERING : LET_GO, false);
                 }
             });
         });
@@ -141,6 +172,14 @@ public final class AirStrike {
         });
     }
 
+    public static void gathering(int entity, long now) {
+        CHARGING.put(entity, new Charge(now, -1));
+    }
+
+    public static void letGo(int entity, long now) {
+        CHARGING.computeIfPresent(entity, (id, charge) -> charge.released() < 0 ? new Charge(charge.began(), now) : charge);
+    }
+
     public static boolean wearing(Player player) {
         return player.getItemBySlot(EquipmentSlot.CHEST).is(GlacierRegistry.SYMPHONY_OF_EMBER.get());
     }
@@ -158,15 +197,16 @@ public final class AirStrike {
         launch(player, new Vec3(0.0, LEAP, 0.0));
         sound(player, SoundEvents.GHAST_SCREAM, 3.0F, 0.6F);
         sound(player, SoundEvents.RAVAGER_ROAR, 2.0F, 0.6F);
-        tell(player, true);
+        tell(player, BEGAN, true);
         return true;
     }
 
-    /** Everyone near enough to see it, the wearer among them. */
-    private static void tell(ServerPlayer player, boolean active) {
-        State state = new State(player.getId(), active);
+    /** Everyone near enough to see it, the wearer among them if asked. */
+    private static void tell(ServerPlayer player, int stage, boolean wearerToo) {
+        State state = new State(player.getId(), stage);
         for (ServerPlayer viewer : player.serverLevel().players()) {
-            if (viewer.distanceToSqr(player) < SEEN * SEEN && viewer.connection.hasChannel(State.TYPE)) {
+            if ((wearerToo || viewer != player) && viewer.distanceToSqr(player) < SEEN * SEEN
+                    && viewer.connection.hasChannel(State.TYPE)) {
                 PacketDistributor.sendToPlayer(viewer, state);
             }
         }
@@ -197,7 +237,7 @@ public final class AirStrike {
         player.getPersistentData().remove(AIRBORNE);
         player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 100, 0, false, false));
         LANDING.put(player.getUUID(), SOFT_LANDING);
-        tell(player, false);
+        tell(player, ENDED, true);
     }
 
     private static void tick(Strike strike) {
@@ -241,13 +281,16 @@ public final class AirStrike {
                 && !(other instanceof OwnableEntity pet && player.getUUID().equals(pet.getOwnerUUID()));
     }
 
-    /** One spear, every other one at a target and the rest scattered about, or around where the wearer looks. */
+    /**
+     * One spear. With anyone to aim at, the targets take them in turn and each spear follows its own; with no one,
+     * they fall where the wearer looks, every other one scattered about.
+     */
     private static void loose(ServerPlayer player, int index, List<LivingEntity> targets) {
         Vec3 point = targets.isEmpty()
                 ? player.level().clip(new ClipContext(player.getEyePosition(), player.getEyePosition().add(player.getLookAngle().scale(RANGE)),
                         ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player)).getLocation()
-                : targets.get(index / 2 % targets.size()).position();
-        if (index % 2 == 1) {
+                : targets.get(index % targets.size()).position();
+        if (targets.isEmpty() && index % 2 == 1) {
             double angle = player.getRandom().nextDouble() * Math.PI * 2;
             double out = 2.5 + player.getRandom().nextDouble() * (SCATTER - 2.5);
             point = point.add(Math.cos(angle) * out, 0.0, Math.sin(angle) * out);
@@ -261,6 +304,11 @@ public final class AirStrike {
         bolt.setPos(from);
         bolt.makeSwift();
         bolt.curveTo(point.add(0.0, -0.3, 0.0));
+        if (targets.isEmpty()) {
+            bolt.sharpen();
+        } else {
+            bolt.seek(targets.get(index % targets.size()));
+        }
         player.level().addFreshEntity(bolt);
         sound(player, SoundEvents.TRIDENT_THROW.value(), 2.0F, 0.6F + index * 0.05F);
     }

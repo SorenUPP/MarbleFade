@@ -36,8 +36,8 @@ public class ArenaCompass extends Item {
     private final String none;
     private final String hint;
 
-    /** How many rings of the placement grid are searched, as explorer maps do. */
-    private static final int SEARCH_RADIUS = 50;
+    /** How many rings of the placement grid are searched, as /locate does: large biomes put arenas far apart. */
+    private static final int SEARCH_RADIUS = 100;
 
     public ArenaCompass(Properties properties, String structure, String found, String none, String hint) {
         super(properties);

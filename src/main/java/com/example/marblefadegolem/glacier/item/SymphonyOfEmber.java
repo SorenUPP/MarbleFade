@@ -1,5 +1,7 @@
 package com.example.marblefadegolem.glacier.item;
 
+import net.minecraft.world.level.Level;
+import com.example.marblefadegolem.shared.entity.RelicDrop;
 import com.example.marblefadegolem.MarbleFadeGolem;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -31,5 +33,16 @@ public class SymphonyOfEmber extends ArmorItem {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("item.marblefadegolem.symphony_of_ember.hint").withStyle(ChatFormatting.GOLD));
+    }
+
+    @Override
+    public boolean hasCustomEntity(ItemStack stack) {
+        return true;
+    }
+
+    /** Dropped, it falls as a thing with weight. */
+    @Override
+    public Entity createEntity(Level level, Entity location, ItemStack stack) {
+        return RelicDrop.from(level, location);
     }
 }

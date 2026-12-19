@@ -2,6 +2,9 @@ package com.example.marblefadegolem.shared.registry;
 
 import net.minecraft.world.item.ArmorMaterial;
 import com.example.marblefadegolem.MarbleFadeGolem;
+import com.example.marblefadegolem.shared.entity.RelicDrop;
+import net.minecraft.world.entity.MobCategory;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
@@ -15,6 +18,10 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public class ModRegistries {
     public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
             DeferredRegister.create(Registries.ENTITY_TYPE, MarbleFadeGolem.MODID);
+    /** A dropped weapon of this mod's, sized and followed as any dropped item is. */
+    public static final DeferredHolder<EntityType<?>, EntityType<RelicDrop>> RELIC_DROP = ENTITY_TYPES.register("relic_drop",
+            () -> EntityType.Builder.<RelicDrop>of(RelicDrop::new, MobCategory.MISC).sized(0.25F, 0.25F)
+                    .clientTrackingRange(6).updateInterval(20).build("relic_drop"));
     public static final DeferredRegister<ParticleType<?>> PARTICLES =
             DeferredRegister.create(Registries.PARTICLE_TYPE, MarbleFadeGolem.MODID);
     public static final DeferredRegister<SoundEvent> SOUNDS =

@@ -37,9 +37,11 @@ public class CinderBolt extends AbstractHurtingProjectile {
     /** Falls to half at the edge. */
     private static final float BLAST_DAMAGE = 8.0F;
     private static final double BLAST_RADIUS = 3.0;
-    /** What the spears of a player's air strike do to creatures, far more than a boss's own. */
-    private static final float STRIKE_DIRECT_DAMAGE = 30.0F;
-    private static final float STRIKE_BLAST_DAMAGE = 20.0F;
+    /** What the spears of a player's air strike do to creatures. */
+    private static final float STRIKE_DIRECT_DAMAGE = 12.0F;
+    private static final float STRIKE_BLAST_DAMAGE = 8.0F;
+    /** And to players, well under the boss's own. */
+    private static final float STRIKE_ON_PLAYERS = 0.4F;
     /** Only for whoever the spear itself strikes. */
     private static final int BLIND_TICKS = 100;
     private static final int LIFETIME = 100;
@@ -54,6 +56,14 @@ public class CinderBolt extends AbstractHurtingProjectile {
     /** A rain spear's landing spot, which it curves round to. Zero once it has nothing left to steer for. */
     private static final EntityDataAccessor<Vector3f> DATA_POINT =
             SynchedEntityData.defineId(CinderBolt.class, EntityDataSerializers.VECTOR3);
+
+    /** A spear from a player's strike steers twice as hard. Synced so the client steers the same way. */
+    private static final EntityDataAccessor<Boolean> DATA_KEEN =
+            SynchedEntityData.defineId(CinderBolt.class, EntityDataSerializers.BOOLEAN);
+
+    /** Server side only: whom the landing spot moves along with. */
+    @Nullable
+    private Entity sought;
 
     /** A lobbed spear, server side only: who it comes down on, and when it picks the spot. */
     @Nullable
@@ -84,6 +94,25 @@ public class CinderBolt extends AbstractHurtingProjectile {
         builder.define(DATA_TARGET, 0);
         builder.define(DATA_SWIFT, false);
         builder.define(DATA_POINT, new Vector3f());
+        builder.define(DATA_KEEN, false);
+    }
+
+    /** Turns twice as sharply onto its landing spot. */
+    public void sharpen() {
+        this.entityData.set(DATA_KEEN, true);
+    }
+
+    /** Sharpened, and the landing spot goes wherever the target goes until the spear is all but there. */
+    public void seek(Entity target) {
+        this.sharpen();
+        this.sought = target;
+    }
+
+    private void follow() {
+        if (this.sought != null && !this.level().isClientSide && this.sought.isAlive()
+                && this.entityData.get(DATA_POINT).lengthSquared() != 0.0F) {
+            this.curveTo(this.sought.getBoundingBox().getCenter());
+        }
     }
 
     public void makeSwift() {
@@ -108,7 +137,8 @@ public class CinderBolt extends AbstractHurtingProjectile {
         Vec3 velocity = this.getDeltaMovement();
         double speed = velocity.length();
         boolean arriving = to.length() <= speed * 1.5;
-        double turn = arriving ? 1.0 : Math.min(1.0, 0.08 + this.tickCount * 0.05);
+        double keen = this.entityData.get(DATA_KEEN) ? 2.0 : 1.0;
+        double turn = arriving ? 1.0 : Math.min(1.0, keen * (0.08 + this.tickCount * 0.05));
         this.setDeltaMovement(velocity.normalize().lerp(to.normalize(), turn).normalize().scale(speed));
         if (arriving) {
             this.entityData.set(DATA_POINT, new Vector3f());
@@ -161,6 +191,7 @@ public class CinderBolt extends AbstractHurtingProjectile {
         this.entityData.set(DATA_TARGET, 0);
         this.entityData.set(DATA_POINT, new Vector3f());
         this.lobbedAt = null;
+        this.sought = null;
     }
 
     /**
@@ -173,6 +204,7 @@ public class CinderBolt extends AbstractHurtingProjectile {
         }
         this.home();
         this.dive();
+        this.follow();
         this.curve();
         super.tick();
         if (!this.level().isClientSide && this.tickCount > LIFETIME) {
@@ -236,6 +268,9 @@ public class CinderBolt extends AbstractHurtingProjectile {
             boolean strike = rain && owner instanceof Player && !(victim instanceof Player);
             float damage = victim == direct ? (strike ? STRIKE_DIRECT_DAMAGE : DIRECT_DAMAGE)
                     : (strike ? STRIKE_BLAST_DAMAGE : BLAST_DAMAGE) * (float) (1.0 - 0.5 * distance / BLAST_RADIUS);
+            if (rain && owner instanceof Player && victim instanceof Player) {
+                damage *= STRIKE_ON_PLAYERS;
+            }
             if (strike) {
                 // The spears land faster than the pause after a hit, which would swallow most of them
                 victim.invulnerableTime = 0;

@@ -43,3 +43,5 @@ Twin golem bosses, Glacier and Ember.
     ordering="NONE"
     side="BOTH"
 
+[[mixins]]
+config="marblefadegolem.mixins.json"

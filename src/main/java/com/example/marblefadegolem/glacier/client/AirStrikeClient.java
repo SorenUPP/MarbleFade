@@ -34,6 +34,8 @@ public class AirStrikeClient {
     private static final int BARS = 20;
     private static int held;
     private static boolean spent;
+    /** How long the key is down before the view draws back to show the charge. */
+    private static final int WATCH_AFTER = 5;
     /** The view to go back to once the strike is over, or null while it has not been changed. */
     private static CameraType before;
 
@@ -58,6 +60,8 @@ public class AirStrikeClient {
         NeoForge.EVENT_BUS.addListener(AirStrikeClient::spears);
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> {
             AirStrike.SHOWN.clear();
+            AirStrike.CHARGING.clear();
+            held = 0;
             if (before != null) {
                 Minecraft.getInstance().options.setCameraType(before);
                 before = null;
@@ -82,12 +86,18 @@ public class AirStrikeClient {
         if (!KEY.isDown()) {
             if (held > 0 && !spent) {
                 player.displayClientMessage(Component.empty(), true);
+                relax(player);
             }
             held = 0;
             spent = false;
             return;
         }
         if (spent || minecraft.screen != null || !AirStrike.wearing(player)) {
+            // A screen opened or the armour came off while charging
+            if (held > 0) {
+                held = 0;
+                relax(player);
+            }
             return;
         }
         if (player.getCooldowns().isOnCooldown(GlacierRegistry.SYMPHONY_OF_EMBER.get())) {
@@ -95,7 +105,10 @@ public class AirStrikeClient {
                     .withStyle(ChatFormatting.GRAY), true);
             return;
         }
-        held++;
+        if (held++ == 0) {
+            AirStrike.gathering(player.getId(), player.level().getGameTime());
+            PacketDistributor.sendToServer(new AirStrike.Gather(true));
+        }
         int filled = held * BARS / AirStrike.HOLD;
         player.displayClientMessage(Component.translatable("item.marblefadegolem.symphony_of_ember").append(" ")
                 .append(Component.literal("|".repeat(filled)).withStyle(ChatFormatting.GOLD))
@@ -110,7 +123,12 @@ public class AirStrikeClient {
         }
     }
 
-    /** Seen from behind while the strike lasts, so that the wearer and their spears are in sight; then as before. */
+    private static void relax(LocalPlayer player) {
+        AirStrike.letGo(player.getId(), player.level().getGameTime());
+        PacketDistributor.sendToServer(new AirStrike.Gather(false));
+    }
+
+    /** Seen from behind while charging and while the strike lasts, so that the wearer and their spears are in sight; then as before. */
     private static void view(Minecraft minecraft, LocalPlayer player) {
         Long began = AirStrike.SHOWN.get(player.getId());
         // A strike whose end was never heard of runs out by itself
@@ -118,10 +136,15 @@ public class AirStrikeClient {
             AirStrike.SHOWN.remove(player.getId());
             began = null;
         }
-        if (began != null && before == null) {
+        boolean watching = began != null || held >= WATCH_AFTER
+                // The moment between a full charge and the server's answer
+                || spent && AirStrike.CHARGING.containsKey(player.getId())
+                        && player.level().getGameTime() - AirStrike.CHARGING.get(player.getId()).began() < AirStrike.HOLD + 20
+                        && AirStrike.CHARGING.get(player.getId()).released() < 0;
+        if (watching && before == null) {
             before = minecraft.options.getCameraType();
             minecraft.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-        } else if (began == null && before != null) {
+        } else if (!watching && before != null) {
             minecraft.options.setCameraType(before);
             before = null;
         }
