@@ -4,6 +4,7 @@ import com.example.marblefadegolem.MarbleFadeGolem;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -15,5 +16,7 @@ public class ModRegistries {
             DeferredRegister.create(Registries.PARTICLE_TYPE, MarbleFadeGolem.MODID);
     public static final DeferredRegister<SoundEvent> SOUNDS =
             DeferredRegister.create(Registries.SOUND_EVENT, MarbleFadeGolem.MODID);
+    public static final DeferredRegister<MobEffect> EFFECTS =
+            DeferredRegister.create(Registries.MOB_EFFECT, MarbleFadeGolem.MODID);
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MarbleFadeGolem.MODID);
 }

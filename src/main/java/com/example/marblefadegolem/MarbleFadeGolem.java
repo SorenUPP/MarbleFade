@@ -2,7 +2,9 @@ package com.example.marblefadegolem;
 
 import com.example.marblefadegolem.glacier.entity.BossLimit;
 import com.example.marblefadegolem.glacier.registry.GlacierRegistry;
+import com.example.marblefadegolem.rodovia.effect.StunnedEffect;
 import com.example.marblefadegolem.rodovia.registry.RodoviaRegistry;
+import com.example.marblefadegolem.rodovia.world.TowerProtection;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -27,7 +29,10 @@ public class MarbleFadeGolem {
         ModRegistries.ITEMS.register(modEventBus);
         ModRegistries.PARTICLES.register(modEventBus);
         ModRegistries.SOUNDS.register(modEventBus);
+        ModRegistries.EFFECTS.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(BossLimit::onJoin);
+        TowerProtection.register();
+        StunnedEffect.register();
 
         modEventBus.addListener(GlacierRegistry::attributes);
         modEventBus.addListener(RodoviaRegistry::attributes);
@@ -35,6 +40,10 @@ public class MarbleFadeGolem {
             if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
                 GlacierRegistry.spawnEggs(event);
                 RodoviaRegistry.spawnEggs(event);
+            } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+                RodoviaRegistry.tools(event);
+            } else if (event.getTabKey() == CreativeModeTabs.COMBAT) {
+                RodoviaRegistry.weapons(event);
             }
         });
         LOGGER.info("{} loaded", MODID);

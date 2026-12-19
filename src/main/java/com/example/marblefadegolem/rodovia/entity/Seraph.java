@@ -16,17 +16,23 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -103,6 +109,14 @@ public class Seraph extends Monster {
     /** A copy's maker, server side only. */
     private Seraph maker;
 
+    /** The middle of her tower, for the one who waits in one. Null for one called any other way. Server side only. */
+    private BlockPos home;
+    /** How far from there she roams in a fight, and how far she may be left before she is simply back. */
+    static final double ROAM = 18.0;
+    private static final double STRAYED = 26.0;
+    /** How near the middle of the arena a player is before her health bar shows. */
+    private static final double BAR_REACH = 29.0;
+
     /** How far the bound arm has come out, eased on the client. */
     private float freed;
     private float lastFreed;
@@ -140,6 +154,47 @@ public class Seraph extends Monster {
         super(type, level);
         this.setNoGravity(true);
         this.xpReward = 40;
+    }
+
+    /** One that the world built her tower round remembers where the middle of it is. */
+    @Override
+    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType reason,
+                                        @Nullable SpawnGroupData data) {
+        if (reason == MobSpawnType.STRUCTURE) {
+            this.home = this.blockPosition();
+            // Loading her out of the tower's plan would otherwise leave her with weight
+            this.setNoGravity(true);
+        }
+        return super.finalizeSpawn(level, difficulty, reason, data);
+    }
+
+    @Nullable
+    BlockPos home() {
+        return this.home;
+    }
+
+    /** Waiting in her tower: the bar is for those who have come up to her, and a lost fight brings her back. */
+    private void keepHome() {
+        if (this.home == null) {
+            return;
+        }
+        Vec3 middle = Vec3.atBottomCenterOf(this.home);
+        if (this.tickCount % 10 == 0) {
+            for (ServerPlayer player : ((ServerLevel) this.level()).players()) {
+                boolean near = player.getY() > middle.y - 5.0
+                        && player.position().subtract(middle).horizontalDistance() < BAR_REACH;
+                if (near || player == this.getTarget()) {
+                    this.bossEvent.addPlayer(player);
+                } else {
+                    this.bossEvent.removePlayer(player);
+                }
+            }
+        }
+        if (this.getTarget() == null && !this.hasFallen() && this.entityData.get(DATA_ATTACK) == RESTING
+                && this.position().distanceTo(middle) > STRAYED) {
+            this.teleportTo(middle.x, middle.y, middle.z);
+            this.setDeltaMovement(Vec3.ZERO);
+        }
     }
 
     private Component barName() {
@@ -536,6 +591,7 @@ public class Seraph extends Monster {
     protected void customServerAiStep() {
         super.customServerAiStep();
         this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
+        this.keepHome();
         if (this.isFalling()) {
             this.fall.tick();
             return;
@@ -577,6 +633,19 @@ public class Seraph extends Monster {
     protected void checkFallDamage(double y, boolean onGround, BlockState state, BlockPos pos) {
     }
 
+    /** Killed for good, she leaves her blade behind: lit up, and waiting however long it takes. */
+    @Override
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, source, recentlyHit);
+        if (!this.isCopy() && this.hasLanded()) {
+            ItemEntity blade = this.spawnAtLocation(new ItemStack(RodoviaRegistry.BLADE_OF_RODOVIA.get()), 0.5F);
+            if (blade != null) {
+                blade.setUnlimitedLifetime();
+                blade.setGlowingTag(true);
+            }
+        }
+    }
+
     /** Fallen, she does not just tip over and go: she bursts. */
     @Override
     protected void tickDeath() {
@@ -602,8 +671,8 @@ public class Seraph extends Monster {
     @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
-        // Only the real one has a health bar
-        if (!this.isCopy()) {
+        // Only the real one has a health bar, and one in her tower hands it out herself
+        if (!this.isCopy() && this.home == null) {
             this.bossEvent.addPlayer(player);
         }
     }
@@ -624,6 +693,9 @@ public class Seraph extends Monster {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("Unbound", this.isUnbound());
+        if (this.home != null) {
+            tag.putLong("Home", this.home.asLong());
+        }
         tag.putInt("Fall", this.entityData.get(DATA_FALL));
         tag.putBoolean("Serious", this.isSerious());
         tag.putBoolean("ShieldsRaised", this.shieldsRaised);
@@ -636,6 +708,7 @@ public class Seraph extends Monster {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.entityData.set(DATA_UNBOUND, tag.getBoolean("Unbound"));
+        this.home = tag.contains("Home") ? BlockPos.of(tag.getLong("Home")) : null;
         this.entityData.set(DATA_SERIOUS, tag.getBoolean("Serious"));
         this.shieldsRaised = tag.getBoolean("ShieldsRaised");
         int standing = 0;

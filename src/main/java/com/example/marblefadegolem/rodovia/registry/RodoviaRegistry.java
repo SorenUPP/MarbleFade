@@ -1,6 +1,8 @@
 package com.example.marblefadegolem.rodovia.registry;
 
 import com.example.marblefadegolem.MarbleFadeGolem;
+import com.example.marblefadegolem.rodovia.effect.BleedingEffect;
+import com.example.marblefadegolem.rodovia.effect.StunnedEffect;
 import com.example.marblefadegolem.rodovia.entity.Seraph;
 import com.example.marblefadegolem.rodovia.entity.SeraphBeam;
 import com.example.marblefadegolem.rodovia.entity.SeraphBlood;
@@ -8,14 +10,18 @@ import com.example.marblefadegolem.rodovia.entity.SeraphCage;
 import com.example.marblefadegolem.rodovia.entity.SeraphHalo;
 import com.example.marblefadegolem.rodovia.entity.SeraphSigil;
 import com.example.marblefadegolem.rodovia.entity.SeraphSpear;
+import com.example.marblefadegolem.rodovia.item.BladeOfRodovia;
+import com.example.marblefadegolem.rodovia.item.FeatherCompass;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Rarity;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
@@ -90,6 +96,18 @@ public class RodoviaRegistry {
     public static final DeferredItem<Item> SERAPH_SPAWN_EGG = ModRegistries.ITEMS.register("seraph_spawn_egg",
             () -> new DeferredSpawnEggItem(SERAPH, 0xF4F5FA, 0xD6AA46, new Item.Properties()));
 
+    public static final DeferredItem<Item> FEATHER_COMPASS = ModRegistries.ITEMS.register("feather_compass",
+            () -> new FeatherCompass(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+
+    /** What her blade does to those it strikes. */
+    public static final DeferredHolder<MobEffect, MobEffect> BLEEDING =
+            ModRegistries.EFFECTS.register("bleeding", BleedingEffect::new);
+    public static final DeferredHolder<MobEffect, MobEffect> STUNNED =
+            ModRegistries.EFFECTS.register("stunned", StunnedEffect::new);
+
+    public static final DeferredItem<Item> BLADE_OF_RODOVIA = ModRegistries.ITEMS.register("blade_of_rodovia",
+            () -> new BladeOfRodovia(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+
     /** Loads this class, so that what it registers is known before the registers are filled. */
     public static void init() {
     }
@@ -100,5 +118,13 @@ public class RodoviaRegistry {
 
     public static void spawnEggs(BuildCreativeModeTabContentsEvent event) {
         event.accept(SERAPH_SPAWN_EGG.get());
+    }
+
+    public static void weapons(BuildCreativeModeTabContentsEvent event) {
+        event.accept(BLADE_OF_RODOVIA.get());
+    }
+
+    public static void tools(BuildCreativeModeTabContentsEvent event) {
+        event.accept(FEATHER_COMPASS.get());
     }
 }

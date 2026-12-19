@@ -17,5 +17,16 @@
   "entity.marblefadegolem.seraph_cage": "Rodovia's Cage",
   "entity.marblefadegolem.seraph_beam": "Rodovia's Ray",
   "subtitles.marblefadegolem.seraph_laugh": "Rodovia laughs",
-  "item.marblefadegolem.seraph_spawn_egg": "Rodovia Spawn Egg"
+  "item.marblefadegolem.seraph_spawn_egg": "Rodovia Spawn Egg",
+  "item.marblefadegolem.blade_of_rodovia": "Blade of Rodovia",
+  "item.marblefadegolem.blade_of_rodovia.light": "Light: hold use to call her spears",
+  "item.marblefadegolem.blade_of_rodovia.dark": "Dark: the third blow on a foe makes it bleed",
+  "effect.marblefadegolem.bleeding": "Bleeding",
+  "effect.marblefadegolem.stunned": "Stunned",
+  "message.marblefadegolem.no_foe": "Nothing stands before the blade",
+  "item.marblefadegolem.feather_compass": "Feather Compass",
+  "item.marblefadegolem.feather_compass.hint": "Use to find Rodovia's nearest tower",
+  "message.marblefadegolem.arena_found": "Rodovia's tower stands %s blocks away",
+  "message.marblefadegolem.no_arena": "The feather finds no tower from here",
+  "structure.marblefadegolem.rodovia_arena": "Rodovia's Tower"
 }

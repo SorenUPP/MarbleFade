@@ -15,6 +15,9 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
@@ -33,6 +36,10 @@ import org.joml.Vector3f;
  */
 public class SeraphSpear extends Projectile {
     private static final float DAMAGE = 6.0F;
+    /** One thrown from her blade stuns and lifts for this long instead. */
+    private static final int STUN_TICKS = 100;
+    /** Thrown from her blade by someone else. Server side only. */
+    private boolean fromBlade;
     private static final double BLAST_RADIUS = 2.5;
     /** How long whoever it hurts floats upward. */
     private static final int LIFT_TICKS = 40;
@@ -64,6 +71,24 @@ public class SeraphSpear extends Projectile {
         this.entityData.set(DATA_TARGET, target.getId());
         this.entityData.set(DATA_DELAY, delay);
         this.entityData.set(DATA_FACING, facing.normalize().toVector3f());
+    }
+
+    /** A spear called by whoever carries her blade. It spares their friends, and stuns what it strikes. */
+    public static SeraphSpear fromBlade(LivingEntity owner, Vec3 at, Vec3 facing, Entity target, int delay, Level level) {
+        SeraphSpear spear = new SeraphSpear(owner, at, facing, target, delay, level);
+        spear.fromBlade = true;
+        return spear;
+    }
+
+    /** Whom the blade's spears pass by: the bearer, their side, their animals, and stands. */
+    public static boolean isFriend(LivingEntity owner, Entity other) {
+        return other == owner || other instanceof ArmorStand || owner.isAlliedTo(other)
+                || other instanceof OwnableEntity pet && owner.getUUID().equals(pet.getOwnerUUID())
+                || owner instanceof Player player && other instanceof Player victim && !player.canHarmPlayer(victim);
+    }
+
+    private boolean spares(Entity other) {
+        return this.fromBlade && this.getOwner() instanceof LivingEntity owner && isFriend(owner, other);
     }
 
     @Override
@@ -144,7 +169,8 @@ public class SeraphSpear extends Projectile {
 
     @Override
     protected boolean canHitEntity(Entity target) {
-        return super.canHitEntity(target) && target != this.getOwner() && !(target instanceof SeraphSpear);
+        return super.canHitEntity(target) && target != this.getOwner() && !(target instanceof SeraphSpear)
+                && !this.spares(target);
     }
 
     /** The explosion: damage that walls give cover from, and light, but no broken or burning blocks. */
@@ -154,7 +180,7 @@ public class SeraphSpear extends Projectile {
         // Step back out of whatever it struck, so the blast is not hidden inside it
         Vec3 centre = at.subtract(this.getDeltaMovement().normalize().scale(0.3));
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(centre, centre).inflate(BLAST_RADIUS), e -> e.isAlive() && e != owner)) {
+                new AABB(centre, centre).inflate(BLAST_RADIUS), e -> e.isAlive() && e != owner && !this.spares(e))) {
             double distance = Math.sqrt(victim.getBoundingBox().distanceToSqr(centre));
             if (distance > BLAST_RADIUS || Explosion.getSeenPercent(centre, victim) <= 0.0F) {
                 continue;
@@ -164,7 +190,10 @@ public class SeraphSpear extends Projectile {
             // Each spear of a volley counts, however close together they land
             victim.invulnerableTime = 0;
             if (victim.hurt(level.damageSources().mobProjectile(this, owner), damage)) {
-                victim.addEffect(new MobEffectInstance(MobEffects.LEVITATION, LIFT_TICKS), this);
+                victim.addEffect(new MobEffectInstance(MobEffects.LEVITATION, this.fromBlade ? STUN_TICKS : LIFT_TICKS), this);
+                if (this.fromBlade) {
+                    victim.addEffect(new MobEffectInstance(RodoviaRegistry.STUNNED, STUN_TICKS), this);
+                }
                 victim.knockback(0.5, centre.x - victim.getX(), centre.z - victim.getZ());
                 victim.hurtMarked = true;
             }

@@ -1,5 +1,6 @@
 package com.example.marblefadegolem.rodovia.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.Vec3;
@@ -29,14 +30,27 @@ final class SeraphDriftGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (this.seraph.hasFallen() || this.seraph.getRandom().nextInt(REST) != 0) {
+        if (this.seraph.hasFallen()) {
+            return false;
+        }
+        BlockPos home = this.seraph.home();
+        // With no one to fight, the one in a tower goes back to its middle and waits there
+        if (home != null && this.seraph.getTarget() == null) {
+            Vec3 middle = Vec3.atBottomCenterOf(home);
+            this.spot = new Vec3(middle.x, this.seraph.hoverHeight(middle), middle.z);
+            return this.spot.subtract(this.seraph.position()).horizontalDistance() > 1.0;
+        }
+        if (this.seraph.getRandom().nextInt(REST) != 0) {
             return false;
         }
         for (int i = 0; i < TRIES; i++) {
             Vec3 at = this.seraph.position().add((this.seraph.getRandom().nextDouble() - 0.5) * 20.0, 1.0,
                     (this.seraph.getRandom().nextDouble() - 0.5) * 20.0);
             Vec3 there = new Vec3(at.x, this.seraph.hoverHeight(at), at.z);
-            // Only where she would not be inside anything, and not far above or below
+            // Only where she would not be inside anything, not far above or below, and not out of her tower
+            if (home != null && there.subtract(Vec3.atBottomCenterOf(home)).horizontalDistance() > Seraph.ROAM) {
+                continue;
+            }
             if (Math.abs(there.y - this.seraph.getY()) <= 4.0 && this.seraph.level().noCollision(this.seraph,
                     this.seraph.getBoundingBox().move(there.subtract(this.seraph.position())))) {
                 this.spot = there;
