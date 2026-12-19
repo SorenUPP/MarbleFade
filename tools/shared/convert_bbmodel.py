@@ -7,7 +7,7 @@ Run from the project folder after editing the model:
 Writes assets/marblefadegolem/mesh/<boss>/<name>.json (geometry) and textures/entity/<boss>/<name>.png, where <boss> is
 the folder under models/ that the source is in:
 (all model textures packed into one atlas), plus <name>_glow.png (the bright cyan pixels).
-The name is glacier unless given; seraph and her spells (seraph*) are converted by their group names and have no glow. Needs only the Python standard library.
+The name is glacier unless given; seraph, her spells (seraph*) and thuy_lei are converted by their group names and have no glow. Needs only the Python standard library.
 """
 import base64, json, math, struct, sys, zlib
 from pathlib import Path
@@ -28,7 +28,7 @@ PIVOTS = {"body": (0, 25, -1.5), "head": (0, 49, -2.5), "right_arm": (11, 46, -1
 
 
 # Models whose group names are the animated parts and whose group origins are their joints
-JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen")
+JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen", "thuy_lei")
 
 
 def read_png(data):

@@ -2,6 +2,7 @@ package com.example.marblefadegolem.shared.client;
 
 import com.example.marblefadegolem.glacier.client.GlacierShake;
 import com.example.marblefadegolem.rodovia.client.RodoviaShake;
+import com.example.marblefadegolem.thuylei.client.ThuyLeiShake;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -28,6 +29,7 @@ public class SlamShake {
         for (var entity : minecraft.level.entitiesForRendering()) {
             strength = Math.max(strength, GlacierShake.strength(entity, camera, partialTick));
             strength = Math.max(strength, RodoviaShake.strength(entity, camera, partialTick));
+            strength = Math.max(strength, ThuyLeiShake.strength(entity, camera, partialTick));
         }
         if (strength > 0.0F) {
             strength *= STRENGTH * minecraft.options.screenEffectScale().get().floatValue();

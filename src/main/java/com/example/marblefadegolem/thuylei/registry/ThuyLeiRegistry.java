@@ -1,0 +1,51 @@
+package com.example.marblefadegolem.thuylei.registry;
+
+import com.example.marblefadegolem.MarbleFadeGolem;
+import com.example.marblefadegolem.shared.registry.ModRegistries;
+import com.example.marblefadegolem.thuylei.effect.CrushedEffect;
+import com.example.marblefadegolem.thuylei.entity.ThuyLei;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.Item;
+import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
+
+/** Everything Thuy Lei adds to the game. */
+public class ThuyLeiRegistry {
+    public static final DeferredHolder<EntityType<?>, EntityType<ThuyLei>> THUY_LEI =
+            ModRegistries.ENTITY_TYPES.register("thuy_lei", () -> EntityType.Builder.of(ThuyLei::new, MobCategory.MONSTER)
+                    .sized(0.8F, 2.4F)
+                    .eyeHeight(2.05F)
+                    .clientTrackingRange(10)
+                    // Sent every tick, or his dives lag behind the blows
+                    .updateInterval(1)
+                    .build("thuy_lei"));
+
+    public static final DeferredItem<Item> THUY_LEI_SPAWN_EGG = ModRegistries.ITEMS.register("thuy_lei_spawn_egg",
+            () -> new DeferredSpawnEggItem(THUY_LEI, 0x151419, 0x8C121C, new Item.Properties()));
+
+    /** What his slam leaves on whoever it sends down: three times their weight for a moment. */
+    public static final DeferredHolder<MobEffect, MobEffect> CRUSHED =
+            ModRegistries.EFFECTS.register("crushed", () -> new CrushedEffect().addAttributeModifier(Attributes.GRAVITY,
+                    ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "effect.crushed"), 2.0,
+                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+
+    /** Loads this class, so that what it registers is known before the registers are filled. */
+    public static void init() {
+    }
+
+    public static void attributes(EntityAttributeCreationEvent event) {
+        event.put(THUY_LEI.get(), ThuyLei.createAttributes().build());
+    }
+
+    public static void spawnEggs(BuildCreativeModeTabContentsEvent event) {
+        event.accept(THUY_LEI_SPAWN_EGG.get());
+    }
+}

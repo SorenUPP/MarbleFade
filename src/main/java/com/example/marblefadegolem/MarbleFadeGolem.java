@@ -8,6 +8,7 @@ import com.example.marblefadegolem.rodovia.effect.StunnedEffect;
 import com.example.marblefadegolem.rodovia.registry.RodoviaRegistry;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
 import com.example.marblefadegolem.shared.world.ArenaProtection;
+import com.example.marblefadegolem.thuylei.registry.ThuyLeiRegistry;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
@@ -27,6 +28,7 @@ public class MarbleFadeGolem {
     public MarbleFadeGolem(IEventBus modEventBus, ModContainer modContainer) {
         GlacierRegistry.init();
         RodoviaRegistry.init();
+        ThuyLeiRegistry.init();
         ModRegistries.ENTITY_TYPES.register(modEventBus);
         ModRegistries.ITEMS.register(modEventBus);
         ModRegistries.PARTICLES.register(modEventBus);
@@ -43,10 +45,12 @@ public class MarbleFadeGolem {
 
         modEventBus.addListener(GlacierRegistry::attributes);
         modEventBus.addListener(RodoviaRegistry::attributes);
+        modEventBus.addListener(ThuyLeiRegistry::attributes);
         modEventBus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
                 GlacierRegistry.spawnEggs(event);
                 RodoviaRegistry.spawnEggs(event);
+                ThuyLeiRegistry.spawnEggs(event);
             } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
                 RodoviaRegistry.tools(event);
                 GlacierRegistry.tools(event);
