@@ -11,7 +11,7 @@ import com.example.marblefadegolem.rodovia.entity.SeraphHalo;
 import com.example.marblefadegolem.rodovia.entity.SeraphSigil;
 import com.example.marblefadegolem.rodovia.entity.SeraphSpear;
 import com.example.marblefadegolem.rodovia.item.BladeOfRodovia;
-import com.example.marblefadegolem.rodovia.item.FeatherCompass;
+import com.example.marblefadegolem.shared.item.ArenaCompass;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -97,7 +97,9 @@ public class RodoviaRegistry {
             () -> new DeferredSpawnEggItem(SERAPH, 0xF4F5FA, 0xD6AA46, new Item.Properties()));
 
     public static final DeferredItem<Item> FEATHER_COMPASS = ModRegistries.ITEMS.register("feather_compass",
-            () -> new FeatherCompass(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+            () -> new ArenaCompass(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON), "rodovia_arena",
+                    "message.marblefadegolem.arena_found", "message.marblefadegolem.no_arena",
+                    "item.marblefadegolem.feather_compass.hint"));
 
     /** What her blade does to those it strikes. */
     public static final DeferredHolder<MobEffect, MobEffect> BLEEDING =

@@ -1,5 +1,6 @@
 package com.example.marblefadegolem.glacier.entity;
 
+import net.minecraft.world.entity.item.ItemEntity;
 import com.example.marblefadegolem.glacier.registry.GlacierRegistry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -86,6 +87,7 @@ public class GolemBoss extends GolemState {
     final LastStand lastStand = new LastStand(this);
     final Targeting threats = new Targeting(this);
     final PreyHunt hunt = new PreyHunt(this);
+    final ArenaPost post = new ArenaPost(this);
     final GroundTrails trails = new GroundTrails(this);
     final AmbientParticles particles = new AmbientParticles(this);
 
@@ -208,6 +210,9 @@ public class GolemBoss extends GolemState {
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
                                         MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
         SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
+        if (spawnType == MobSpawnType.STRUCTURE) {
+            this.post.claim();
+        }
         if (this.getType() == GlacierRegistry.GLACIER.get() && (spawnType == MobSpawnType.SPAWN_EGG
                 || spawnType == MobSpawnType.COMMAND || spawnType == MobSpawnType.DISPENSER)) {
             this.twinPending = true; // the twin comes once this one has really joined the world, see BossLimit
@@ -263,6 +268,11 @@ public class GolemBoss extends GolemState {
         if (source.getEntity() instanceof GolemBoss) {
             return false;
         }
+        // The magma cracked through its own arena does not burn the one that waits there
+        if (this.post.stationed() && source.is(DamageTypes.HOT_FLOOR)) {
+            return false;
+        }
+        this.post.struck(source.getEntity());
         this.threats.callForHelp(source.getEntity());
         this.threats.attacked(source.getEntity());
         if (this.isGlacier() && (source.is(DamageTypes.IN_FIRE) || source.is(DamageTypes.ON_FIRE))) {
@@ -323,6 +333,19 @@ public class GolemBoss extends GolemState {
             this.level().getEntitiesOfClass(GolemBoss.class, this.getBoundingBox().inflate(RAGE_RANGE),
                     e -> e.getType() != this.getType() && e.isAlive() && !e.isEnraged())
                     .forEach(twin -> twin.lastStand.startTransform());
+        }
+    }
+
+    /** MarbleFade, the last of the two, leaves its breast behind. It lies where it fell until someone takes it. */
+    @Override
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource source, boolean recentlyHit) {
+        super.dropCustomDeathLoot(level, source, recentlyHit);
+        if (this.isEnraged()) {
+            ItemEntity drop = this.spawnAtLocation(GlacierRegistry.SYMPHONY_OF_EMBER.get());
+            if (drop != null) {
+                drop.setUnlimitedLifetime();
+                drop.setGlowingTag(true);
+            }
         }
     }
 
@@ -586,7 +609,10 @@ public class GolemBoss extends GolemState {
     @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
-        this.bossEvent.addPlayer(player);
+        // One at its post hands its bar out itself
+        if (!this.post.stationed()) {
+            this.bossEvent.addPlayer(player);
+        }
     }
 
     @Override
@@ -605,6 +631,7 @@ public class GolemBoss extends GolemState {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("Enraged", this.isEnraged());
+        this.post.save(tag);
         tag.putInt("Transform", this.getTransformTicks());
     }
 
@@ -615,6 +642,7 @@ public class GolemBoss extends GolemState {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.entityData.set(DATA_ENRAGED, tag.getBoolean("Enraged"));
+        this.post.load(tag);
         this.entityData.set(DATA_TRANSFORM, tag.getInt("Transform"));
         if (this.isEnraged() && this.getTransformTicks() == 0) {
             this.setNoGravity(false);

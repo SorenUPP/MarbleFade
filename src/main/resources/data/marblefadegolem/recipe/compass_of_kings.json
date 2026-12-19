@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "OOO",
+    "WCL",
+    "OOO"
+  ],
+  "key": {
+    "O": { "item": "minecraft:obsidian" },
+    "W": { "item": "minecraft:water_bucket" },
+    "L": { "item": "minecraft:lava_bucket" },
+    "C": { "item": "minecraft:compass" }
+  },
+  "result": { "id": "marblefadegolem:compass_of_kings", "count": 1 }
+}

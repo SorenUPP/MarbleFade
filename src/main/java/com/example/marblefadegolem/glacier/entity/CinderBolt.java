@@ -1,5 +1,6 @@
 package com.example.marblefadegolem.glacier.entity;
 
+import net.minecraft.world.entity.OwnableEntity;
 import com.example.marblefadegolem.glacier.registry.GlacierRegistry;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
@@ -36,6 +37,9 @@ public class CinderBolt extends AbstractHurtingProjectile {
     /** Falls to half at the edge. */
     private static final float BLAST_DAMAGE = 8.0F;
     private static final double BLAST_RADIUS = 3.0;
+    /** What the spears of a player's air strike do to creatures, far more than a boss's own. */
+    private static final float STRIKE_DIRECT_DAMAGE = 30.0F;
+    private static final float STRIKE_BLAST_DAMAGE = 20.0F;
     /** Only for whoever the spear itself strikes. */
     private static final int BLIND_TICKS = 100;
     private static final int LIFETIME = 100;
@@ -181,7 +185,9 @@ public class CinderBolt extends AbstractHurtingProjectile {
      */
     @Override
     protected boolean canHitEntity(Entity target) {
-        return super.canHitEntity(target) && !(target instanceof GolemBoss) && !(target instanceof CinderBolt);
+        // A spear from a player's hand can strike the twins, which their own cannot
+        return super.canHitEntity(target) && !(target instanceof CinderBolt)
+                && !(this.getOwner() instanceof Player wearer ? friendOf(wearer, target) : target instanceof GolemBoss);
     }
 
     /**
@@ -196,6 +202,13 @@ public class CinderBolt extends AbstractHurtingProjectile {
             explode(level, this, this.getOwner() instanceof LivingEntity owner ? owner : null, centre, direct);
             this.discard();
         }
+    }
+
+    /** Whom a player's spears leave be: themself, their pets and team, and players they may not harm. */
+    private static boolean friendOf(Player wearer, Entity other) {
+        return other == wearer || other.isAlliedTo(wearer)
+                || other instanceof OwnableEntity pet && wearer.getUUID().equals(pet.getOwnerUUID())
+                || other instanceof Player player && !wearer.canHarmPlayer(player);
     }
 
     /**
@@ -213,13 +226,20 @@ public class CinderBolt extends AbstractHurtingProjectile {
                         @Nullable Entity direct) {
         boolean rain = source instanceof CinderBolt bolt && bolt.entityData.get(DATA_SWIFT);
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(centre, centre).inflate(BLAST_RADIUS), e -> e.isAlive() && !(e instanceof GolemBoss))) {
+                new AABB(centre, centre).inflate(BLAST_RADIUS),
+                e -> e.isAlive() && !(owner instanceof Player wearer ? friendOf(wearer, e) : e instanceof GolemBoss))) {
             double distance = Math.sqrt(victim.getBoundingBox().distanceToSqr(centre));
             if (victim != direct && (distance > BLAST_RADIUS || Explosion.getSeenPercent(centre, victim) <= 0.0F)) {
                 continue;
             }
-            float damage = victim == direct ? DIRECT_DAMAGE
-                    : BLAST_DAMAGE * (float) (1.0 - 0.5 * distance / BLAST_RADIUS);
+            // Other players take no more than they would from the boss
+            boolean strike = rain && owner instanceof Player && !(victim instanceof Player);
+            float damage = victim == direct ? (strike ? STRIKE_DIRECT_DAMAGE : DIRECT_DAMAGE)
+                    : (strike ? STRIKE_BLAST_DAMAGE : BLAST_DAMAGE) * (float) (1.0 - 0.5 * distance / BLAST_RADIUS);
+            if (strike) {
+                // The spears land faster than the pause after a hit, which would swallow most of them
+                victim.invulnerableTime = 0;
+            }
             if (victim instanceof Player player && player.isUsingItem()
                     && player.getUseItem().canPerformAction(ItemAbilities.SHIELD_BLOCK)) {
                 player.disableShield();
