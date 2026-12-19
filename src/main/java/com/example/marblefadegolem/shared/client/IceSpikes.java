@@ -40,16 +40,10 @@ public class IceSpikes {
      */
     public static void render(Vector3f centre, float age, float lasts, float scale, boolean enraged, PoseStack poseStack,
                        MultiBufferSource buffer, int light) {
-        rings(centre, age, lasts, scale, enraged, false, poseStack, buffer, light);
+        rings(centre, age, lasts, scale, enraged, poseStack, buffer, light);
     }
 
-    /** The same spikes turned dark red and black, for Harrow once he has turned. */
-    public static void renderDark(Vector3f centre, float age, float lasts, float scale, PoseStack poseStack,
-                           MultiBufferSource buffer, int light) {
-        rings(centre, age, lasts, scale, false, true, poseStack, buffer, light);
-    }
-
-    private static void rings(Vector3f centre, float age, float lasts, float scale, boolean enraged, boolean dark,
+    private static void rings(Vector3f centre, float age, float lasts, float scale, boolean enraged,
                               PoseStack poseStack, MultiBufferSource buffer, int light) {
         for (int ring = 0; ring < RING_RADIUS.length; ring++) {
             float local = age - ring * 1.5F;
@@ -66,10 +60,6 @@ public class IceSpikes {
                 float angle = Mth.TWO_PI * i / spikes + ring * 0.7F;
                 float vary = 0.75F + 0.5F * ((i * 7 + ring * 3) % 5) / 4.0F;
                 BlockState ice = ((i + ring) % 3 == 0 ? Blocks.BLUE_ICE : Blocks.PACKED_ICE).defaultBlockState();
-
-                if (dark) {
-                    ice = ((i + ring) % 3 == 0 ? Blocks.NETHER_WART_BLOCK : Blocks.BLACKSTONE).defaultBlockState();
-                }
 
                 poseStack.pushPose();
                 poseStack.translate(centre.x + Mth.cos(angle) * RING_RADIUS[ring] * scale, centre.y,

@@ -2,10 +2,8 @@ package com.example.marblefadegolem;
 
 import com.example.marblefadegolem.glacier.entity.BossLimit;
 import com.example.marblefadegolem.glacier.registry.GlacierRegistry;
-import com.example.marblefadegolem.harrow.registry.HarrowRegistry;
 import com.example.marblefadegolem.rodovia.registry.RodoviaRegistry;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
-import com.example.marblefadegolem.spiderqueen.registry.SpiderQueenRegistry;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
@@ -24,9 +22,7 @@ public class MarbleFadeGolem {
     /** The shared registers, then each boss's own things. */
     public MarbleFadeGolem(IEventBus modEventBus, ModContainer modContainer) {
         GlacierRegistry.init();
-        HarrowRegistry.init();
         RodoviaRegistry.init();
-        SpiderQueenRegistry.init();
         ModRegistries.ENTITY_TYPES.register(modEventBus);
         ModRegistries.ITEMS.register(modEventBus);
         ModRegistries.PARTICLES.register(modEventBus);
@@ -34,15 +30,11 @@ public class MarbleFadeGolem {
         NeoForge.EVENT_BUS.addListener(BossLimit::onJoin);
 
         modEventBus.addListener(GlacierRegistry::attributes);
-        modEventBus.addListener(HarrowRegistry::attributes);
         modEventBus.addListener(RodoviaRegistry::attributes);
-        modEventBus.addListener(SpiderQueenRegistry::attributes);
         modEventBus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
                 GlacierRegistry.spawnEggs(event);
-                HarrowRegistry.spawnEggs(event);
                 RodoviaRegistry.spawnEggs(event);
-                SpiderQueenRegistry.spawnEggs(event);
             }
         });
         LOGGER.info("{} loaded", MODID);

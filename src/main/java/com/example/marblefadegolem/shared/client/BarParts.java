@@ -12,7 +12,7 @@ import java.util.UUID;
 
 /** What the bars with a fill and a frame have in common. */
 public class BarParts {
-    /** Must match tools/glacier/make_glacier_bars.py and tools/harrow/make_harrow_bars.py. */
+    /** Must match tools/glacier/make_glacier_bars.py. */
     public static final int FRAME_WIDTH = 140;
     public static final int FRAME_HEIGHT = 19;
     public static final int BAR_WIDTH = 112;

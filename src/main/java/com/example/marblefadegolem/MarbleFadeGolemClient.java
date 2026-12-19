@@ -1,11 +1,9 @@
 package com.example.marblefadegolem;
 
 import com.example.marblefadegolem.glacier.client.GlacierClient;
-import com.example.marblefadegolem.harrow.client.HarrowClient;
 import com.example.marblefadegolem.rodovia.client.RodoviaClient;
 import com.example.marblefadegolem.shared.client.BossBars;
 import com.example.marblefadegolem.shared.client.SlamShake;
-import com.example.marblefadegolem.spiderqueen.client.SpiderQueenClient;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -20,8 +18,6 @@ public class MarbleFadeGolemClient {
         NeoForge.EVENT_BUS.addListener(BossBars::render);
         NeoForge.EVENT_BUS.addListener(BossBars::startFrame);
         GlacierClient.register(modEventBus);
-        HarrowClient.register(modEventBus);
         RodoviaClient.register(modEventBus);
-        SpiderQueenClient.register(modEventBus);
     }
 }

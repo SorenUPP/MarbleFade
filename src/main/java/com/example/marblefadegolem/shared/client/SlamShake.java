@@ -1,7 +1,6 @@
 package com.example.marblefadegolem.shared.client;
 
 import com.example.marblefadegolem.glacier.client.GlacierShake;
-import com.example.marblefadegolem.harrow.client.HarrowShake;
 import com.example.marblefadegolem.rodovia.client.RodoviaShake;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -28,7 +27,6 @@ public class SlamShake {
         float strength = 0.0F;
         for (var entity : minecraft.level.entitiesForRendering()) {
             strength = Math.max(strength, GlacierShake.strength(entity, camera, partialTick));
-            strength = Math.max(strength, HarrowShake.strength(entity, camera, partialTick));
             strength = Math.max(strength, RodoviaShake.strength(entity, camera, partialTick));
         }
         if (strength > 0.0F) {

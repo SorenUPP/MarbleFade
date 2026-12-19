@@ -2,14 +2,14 @@
 
 Run from the project folder after editing the model:
     python tools/shared/convert_bbmodel.py "models/glacier/evil golem .bbmodel"
-    python tools/shared/convert_bbmodel.py models/harrow/chainedgolem.bbmodel chainedgolem
+    python tools/shared/convert_bbmodel.py models/rodovia/seraph.bbmodel seraph
 
 Writes assets/marblefadegolem/mesh/<boss>/<name>.json (geometry) and textures/entity/<boss>/<name>.png, where <boss> is
 the folder under models/ that the source is in:
 (all model textures packed into one atlas), plus <name>_glow.png (the bright cyan pixels).
 The name is glacier unless given; seraph and her spells (seraph*) are converted by their group names and have no glow. Needs only the Python standard library.
 """
-import base64, colorsys, json, math, struct, sys, zlib
+import base64, json, math, struct, sys, zlib
 from pathlib import Path
 
 ASSETS = Path(__file__).resolve().parents[2] / "src/main/resources/assets/marblefadegolem"
@@ -28,11 +28,7 @@ PIVOTS = {"body": (0, 25, -1.5), "head": (0, 49, -2.5), "right_arm": (11, 46, -1
 
 
 # Models whose group names are the animated parts and whose group origins are their joints
-JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen",
-           "webshot", "webwrap")
-
-# Models drawn as painted, with no glowing eyes
-NO_GLOW = ("evilpumpkingolem",)
+JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen")
 
 
 def read_png(data):
@@ -218,35 +214,12 @@ def main(source, name="glacier"):
         (ASSETS / folder / boss).mkdir(parents=True, exist_ok=True)
     (ASSETS / f"mesh/{boss}/{name}.json").write_text(json.dumps(out, separators=(",", ":")))
     write_png(ASSETS / f"textures/entity/{boss}/{name}.png", atlas)
-    if name in JOINTED or name in NO_GLOW:
+    if name in JOINTED:
         return
     # Bright cyan pixels (the eyes) glow in the dark
     write_png(ASSETS / f"textures/entity/{boss}/{name}_glow.png",
               [[p if p[0] < 130 and p[1] > 220 and p[2] > 240 else b"\0\0\0\0" for p in row] for row in atlas])
 
 
-def corrupt(name, boss="harrow"):
-    """The dark red textures a boss turns to: <name>_corrupt, its glow and its halo, from the normal ones."""
-    def turn(p):
-        r, g, b, a = p
-        if a == 0:
-            return p
-        if r < 130 and g > 180 and b > 220:  # the cold fire in the eyes turns red
-            return bytes([255, int(g * 0.12), int(b * 0.14), a])
-        hue, light, saturation = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
-        if 0.45 < hue < 0.75 and saturation > 0.25:  # ice and frost: dark crimson
-            return bytes([int(20 + 190 * light ** 1.6), int(30 * light ** 2), int(8 + 45 * light ** 2), a])
-        # iron, pumpkin and the rest: sunk into the dark, with a red cast
-        return bytes([int(r * 0.52), int(g * 0.28), int(b * 0.3), a])
-
-    for suffix in ("", "_glow", "_halo"):
-        if not (ASSETS / f"textures/entity/{boss}/{name}{suffix}.png").exists():
-            continue
-        rows = read_png((ASSETS / f"textures/entity/{boss}/{name}{suffix}.png").read_bytes())[2]
-        write_png(ASSETS / f"textures/entity/{boss}/{name}_corrupt{suffix}.png", [[turn(p) for p in row] for row in rows])
-
-
 if __name__ == "__main__":
     main(*sys.argv[1:3])
-    if sys.argv[2:3] in (["evilpumpkingolem"], ["harrowsword"]):
-        corrupt(sys.argv[2])
