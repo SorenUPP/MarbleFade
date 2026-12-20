@@ -15,10 +15,10 @@ import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 
-/** MarbleFade's own breast, wings and all. Its wearer can call down the barrage, see {@link AirStrike}. */
+/** A black dragon's breastplate, wings and all. Its wearer can call down the barrage, see {@link AirStrike}. */
 public class SymphonyOfEmber extends ArmorItem {
     private static final ResourceLocation TEXTURE =
-            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/glacier/ember_rage.png");
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "textures/entity/glacier/symphony.png");
 
     public SymphonyOfEmber(Holder<ArmorMaterial> material, Properties properties) {
         super(material, ArmorItem.Type.CHESTPLATE, properties);

@@ -2,6 +2,8 @@ package com.example.marblefadegolem.thuylei.client;
 
 import com.example.marblefadegolem.shared.client.SlamShake;
 import com.example.marblefadegolem.thuylei.entity.ThuyLei;
+import com.example.marblefadegolem.thuylei.entity.ThuyLeiDragon;
+import com.example.marblefadegolem.thuylei.entity.ThuyLeiSnare;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
@@ -13,6 +15,21 @@ public class ThuyLeiShake {
             double near = 1.0 - boss.position().distanceTo(camera) / SlamShake.RANGE;
             if (near > 0.0 && age < SlamShake.DURATION) {
                 return 1.5F * (float) near * (1.0F - age / SlamShake.DURATION);
+            }
+        }
+        if (entity instanceof ThuyLeiSnare snare) {
+            float age = snare.impactTicks(partialTick);
+            double near = 1.0 - snare.position().distanceTo(camera) / SlamShake.RANGE;
+            if (near > 0.0 && age < SlamShake.DURATION) {
+                return 2.5F * (float) near * (1.0F - age / SlamShake.DURATION);
+            }
+        }
+        // Harder still when a dragon drives someone into the ground
+        if (entity instanceof ThuyLeiDragon dragon) {
+            float age = dragon.impactTicks(partialTick);
+            double near = 1.0 - dragon.position().distanceTo(camera) / SlamShake.RANGE;
+            if (near > 0.0 && age < SlamShake.DURATION) {
+                return 2.5F * (float) near * (1.0F - age / SlamShake.DURATION);
             }
         }
         return 0.0F;

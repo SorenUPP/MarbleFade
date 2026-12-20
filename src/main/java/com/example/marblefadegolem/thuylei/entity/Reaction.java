@@ -25,6 +25,8 @@ public record Reaction(int entity, int stage) implements CustomPacketPayload {
     public static final int HIT_FROM_LEFT = 2;
     public static final int SLAMMED = 3;
     public static final int LANDED = 4;
+    public static final int HELD = 5;
+    public static final int SUSPENDED = 6;
 
     /**
      * Where someone has got to: the last of the three great moments and when it came, and the side and time of the

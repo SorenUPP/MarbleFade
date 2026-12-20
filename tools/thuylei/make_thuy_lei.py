@@ -20,9 +20,15 @@ SHEET = 512
 FACES = ("north", "south", "east", "west", "up", "down")
 
 PALETTE = {
-    "skin": [(214, 170, 140), (221, 178, 148), (227, 186, 156)],
-    "shadow": [(178, 132, 108), (188, 142, 116)],
-    "lips": [(150, 90, 86), (158, 96, 90)],
+    "skin": [(182, 142, 118), (190, 150, 124), (197, 158, 132)],
+    "shadow": [(136, 98, 82), (146, 108, 90)],
+    "crease": [(102, 70, 62), (112, 78, 68)],
+    "lips": [(118, 70, 68), (128, 78, 74)],
+    "scale": [(74, 16, 20), (90, 20, 24), (104, 26, 28)],
+    "scale_dark": [(38, 16, 20), (48, 20, 24)],
+    "scale_lit": [(132, 38, 32), (150, 50, 38)],
+    "horn": [(58, 46, 42), (70, 56, 50), (82, 68, 58)],
+    "grey": [(120, 116, 120), (146, 142, 146), (170, 166, 168)],
     "hair": [(12, 10, 14), (19, 16, 22), (28, 24, 33), (42, 37, 49)],
     "robe": [(21, 20, 25), (26, 25, 31), (31, 30, 37)],
     "fold": [(12, 11, 15), (16, 15, 19)],
@@ -77,48 +83,131 @@ def limb(part, material, a, b, start, end, steps=3):
         bone(part, material, between(a, b, i / steps), between(a, b, (i + 1) / steps), wide, wide)
 
 
+def scales(side, plates):
+    """Overlapping diamond plates on the face, each given as (x out from the middle, y, size)."""
+    for i, (x, y, size) in enumerate(plates):
+        z = -3.08 - 0.02 * (i % 3)
+        block("head", ("scale", "scale_dark", "scale")[i % 3], (side * x, y, z), (size, size, 0.2), (0, 0, 45))
+        block("head", "scale_lit", (side * x, y + size * 0.3, z - 0.12), (size * 0.35, size * 0.35, 0.1), (0, 0, 45))
+
+
+def horn(side):
+    """Swept back from the brow, ridged, with a spur of its own."""
+    path = [(2.1, 30.3, -2.7), (3.5, 31.7, -2.1), (4.35, 32.4, -0.2), (4.6, 32.8, 2.2), (4.4, 33.9, 4.2),
+            (3.8, 35.6, 5.2)]
+    path = [(side * x, y, z) for x, y, z in path]
+    block("head", "scale_dark", (side * 2.1, 30.3, -2.95), (1.9, 1.5, 0.8), (0, 0, side * 40))  # the root
+    for i, (a, b) in enumerate(zip(path, path[1:])):
+        wide = (1.45, 1.2, 0.95, 0.7, 0.4)[i]
+        bone("head", "horn", a, b, wide, wide, 0.35)
+        if i < 4:  # a growth ring
+            bone("head", "scale_dark", between(a, b, 0.42), between(a, b, 0.58), wide + 0.22, wide + 0.22, 0.0)
+    bone("head", "horn", path[1], (side * 4.6, 33.3, -2.4), 0.6, 0.6)
+    bone("head", "bone", (side * 4.6, 33.3, -2.4), (side * 4.85, 34.2, -2.3), 0.3, 0.3)
+
+
 def head():
     block("head", "skin", (0.0, 27.6, 0.0), (6.4, 6.6, 6.0))
-    block("head", "skin", (0.0, 24.35, -0.35), (4.8, 0.9, 4.9))  # the jaw, narrowing
-    block("head", "skin", (0.0, 23.9, -1.5), (2.4, 0.7, 2.6))  # chin
+    block("head", "skin", (0.0, 24.25, -0.35), (5.2, 1.1, 5.0))  # a hard, square jaw
+    block("head", "skin", (0.0, 23.55, -1.7), (2.6, 0.8, 2.6))  # a long chin
     for side in (-1, 1):
-        block("head", "skin", (side * 3.35, 27.0, 0.3), (0.5, 1.8, 1.2))  # ears
-        block("head", "shadow", (side * 3.62, 27.0, 0.2), (0.1, 0.9, 0.5))
-        block("head", "shadow", (side * 1.6, 28.0, -3.02), (2.3, 1.3, 0.1))  # the hollows of the eyes
-        # brows in two strokes, drawn down toward the nose
-        block("head", "hair", (side * 1.25, 28.85, -3.17), (1.5, 0.55, 0.35), (0, 0, side * 22))
-        block("head", "hair", (side * 2.45, 29.15, -3.15), (1.3, 0.4, 0.3), (0, 0, side * 6))
-        # eyes: narrow, red, slit like a beast's, the lid low over them
-        block("eyes", "eye", (side * 1.6, 28.05, -3.16), (1.8, 0.7, 0.2), (0, 0, side * 8))
-        block("eyes", "spark", (side * 1.35, 28.08, -3.28), (0.5, 0.45, 0.1))
-        block("head", "hair", (side * 1.62, 28.05, -3.3), (0.22, 0.66, 0.08))  # pupil
-        block("head", "hair", (side * 1.6, 28.5, -3.2), (2.0, 0.25, 0.2), (0, 0, side * 10))
-        block("head", "hair", (side * 2.65, 28.55, -3.18), (0.8, 0.2, 0.15), (0, 0, side * 34))  # lash flick
-        block("head", "shadow", (side * 1.55, 27.55, -3.13), (1.5, 0.2, 0.1), (0, 0, side * 6))
-        # a red stroke of paint under each eye
-        block("head", "crimson", (side * 1.95, 26.95, -3.07), (0.3, 1.1, 0.1), (0, 0, side * 14))
-    block("head", "skin", (0.0, 27.0, -3.2), (0.6, 1.9, 0.5))  # the bridge of the nose
-    block("head", "skin", (0.0, 26.3, -3.4), (0.95, 0.6, 0.6))
+        # ears drawn out to a point
+        block("head", "skin", (side * 3.45, 27.0, 0.3), (0.6, 1.8, 1.2))
+        bone("head", "skin", (side * 3.6, 27.4, 0.3), (side * 4.35, 28.4, 1.0), 1.3, 0.45)
+        bone("head", "scale", (side * 4.35, 28.4, 1.0), (side * 4.85, 29.1, 1.6), 0.8, 0.35)
+        bone("head", "scale_dark", (side * 4.85, 29.1, 1.6), (side * 5.2, 29.65, 2.1), 0.4, 0.3)
+        bone("head", "scale_dark", (side * 3.9, 26.8, 0.7), (side * 4.75, 27.3, 1.7), 0.35, 0.3)
+        block("head", "crease", (side * 3.78, 27.0, 0.2), (0.1, 0.9, 0.5))
+        # sunken sockets under a ridge that juts out and drops toward the nose
+        block("head", "crease", (side * 1.6, 28.05, -3.02), (2.4, 1.2, 0.1))
+        block("head", "shadow", (side * 1.55, 28.95, -3.25), (2.7, 0.8, 0.75), (0, 0, side * 17))
+        block("head", "scale", (side * 1.0, 28.95, -3.6), (0.9, 0.5, 0.3), (0, 0, side * 24))
+        block("head", "scale_dark", (side * 2.0, 29.25, -3.62), (1.0, 0.45, 0.3), (0, 0, side * 14))
+        # long grey brows that trail off past the temples
+        bone("head", "grey", (side * 0.7, 29.1, -3.72), (side * 2.3, 29.7, -3.7), 0.55, 0.3)
+        bone("head", "grey", (side * 2.3, 29.7, -3.7), (side * 3.35, 29.95, -3.5), 0.4, 0.25)
+        bone("head", "grey", (side * 3.35, 29.95, -3.5), (side * 3.9, 29.45, -3.2), 0.2, 0.2)
+        # eyes: small and slanted, burning, split by a beast's slit
+        block("eyes", "eye", (side * 1.55, 28.1, -3.14), (1.55, 0.5, 0.2), (0, 0, side * 15))
+        block("eyes", "spark", (side * 1.25, 28.06, -3.27), (0.5, 0.3, 0.08), (0, 0, side * 15))
+        block("head", "boot", (side * 1.55, 28.1, -3.33), (0.18, 0.66, 0.08))  # pupil
+        block("head", "crease", (side * 1.6, 28.48, -3.24), (1.9, 0.26, 0.22), (0, 0, side * 16))  # heavy lid
+        # the bags and lines of long years
+        block("head", "shadow", (side * 1.55, 27.55, -3.16), (1.6, 0.3, 0.2), (0, 0, side * 10))
+        block("head", "crease", (side * 1.65, 27.28, -3.08), (1.3, 0.13, 0.1), (0, 0, side * 14))
+        for turn, y in ((24, 28.0), (-4, 27.7)):  # crow's feet
+            block("head", "crease", (side * 2.85, y, -3.06), (0.65, 0.12, 0.08), (0, 0, side * turn))
+        # high cheekbones over hollow cheeks
+        block("head", "skin", (side * 2.35, 27.0, -3.05), (1.6, 0.6, 0.45), (0, 0, side * 16))
+        block("head", "shadow", (side * 2.3, 25.9, -3.03), (1.1, 1.3, 0.1), (0, 0, side * 24))
+        bone("head", "crease", (side * 0.75, 26.35, -3.12), (side * 1.65, 24.85, -3.1), 0.18, 0.12, 0.0)
+    for y, wide in ((30.0, 2.6), (29.6, 1.7)):  # furrows across the forehead
+        block("head", "crease", (0.0, y, -3.03), (wide, 0.12, 0.08))
+    for x in (-0.22, 0.22):  # and between the brows
+        block("head", "crease", (x, 28.9, -3.07), (0.12, 0.75, 0.08))
+    # a broad ridged nose, flared at the end
+    block("head", "skin", (0.0, 27.1, -3.25), (0.75, 2.0, 0.6))
+    for y in (28.0, 27.45, 26.9):
+        block("head", "scale", (0.0, y, -3.6), (0.5, 0.35, 0.2), (0, 0, 45))
+    block("head", "skin", (0.0, 26.25, -3.45), (1.15, 0.65, 0.7))
     for side in (-1, 1):
-        block("head", "shadow", (side * 0.32, 25.95, -3.3), (0.3, 0.18, 0.3))
-    block("head", "lips", (0.0, 25.15, -3.04), (1.9, 0.28, 0.15))
-    block("head", "shadow", (0.0, 24.8, -3.03), (1.3, 0.3, 0.12))
-    block("head", "gold", (3.7, 25.8, 0.3), (0.25, 0.7, 0.25))  # an earring in the right ear
-    block("head", "crimson", (3.7, 24.9, 0.3), (0.45, 1.2, 0.45))
+        block("head", "skin", (side * 0.68, 26.15, -3.25), (0.45, 0.5, 0.5))
+        block("head", "crease", (side * 0.4, 25.9, -3.5), (0.35, 0.2, 0.3))
+    # a wide thin mouth turned down, a fang showing at each side
+    block("head", "lips", (0.0, 25.2, -3.06), (2.3, 0.22, 0.16))
+    block("head", "shadow", (0.0, 24.88, -3.05), (1.6, 0.3, 0.14))
+    for side in (-1, 1):
+        block("head", "lips", (side * 1.35, 25.02, -3.08), (0.65, 0.2, 0.14), (0, 0, side * -34))
+        bone("head", "bone", (side * 0.85, 25.2, -3.24), (side * 0.92, 24.5, -3.3), 0.26, 0.22, 0.05)
+        # the long hanging moustache of an old master
+        bone("head", "grey", (side * 0.45, 25.6, -3.55), (side * 2.0, 25.05, -3.6), 0.45, 0.3)
+        bone("head", "grey", (side * 2.0, 25.05, -3.6), (side * 2.55, 23.3, -3.45), 0.3, 0.25)
+        bone("head", "grey", (side * 2.55, 23.3, -3.45), (side * 2.4, 21.5, -3.4), 0.18, 0.16)
+    # and a beard to a point, bound once
+    bone("head", "grey", (0.0, 23.9, -3.05), (0.0, 22.6, -3.3), 1.5, 0.6)
+    bone("head", "grey", (0.0, 22.6, -3.3), (0.0, 21.2, -3.4), 0.9, 0.45)
+    bone("head", "grey", (0.0, 21.2, -3.4), (0.0, 20.1, -3.4), 0.4, 0.3)
+    block("head", "gold", (0.0, 22.6, -3.35), (1.3, 0.35, 0.75))
+    for x in (-0.45, 0.45):
+        bone("head", "grey", (x, 24.3, -3.0), (x * 0.5, 22.9, -3.45), 0.3, 0.25)
+    # the change takes his right side first: scales from temple to throat, only a few on the left
+    scales(1, ((2.85, 29.7, 0.75), (2.35, 30.1, 0.6), (3.0, 29.0, 0.7), (2.9, 27.45, 0.7), (2.5, 26.7, 0.8),
+               (3.0, 26.5, 0.65), (2.75, 25.95, 0.75), (2.1, 25.85, 0.55), (2.95, 25.25, 0.7), (2.4, 25.1, 0.75),
+               (1.95, 24.55, 0.6), (2.45, 24.35, 0.6), (1.5, 30.2, 0.45)))
+    scales(-1, ((2.95, 29.45, 0.55), (2.85, 25.3, 0.6), (2.45, 24.55, 0.55)))
+    for i, (y, z) in enumerate(((29.2, -2.4), (27.6, -2.6), (26.7, -1.9), (26.0, -2.5), (25.5, -1.5),
+                                (26.2, -0.9), (24.9, -2.2), (25.0, -0.6))):
+        block("head", ("scale", "scale_dark")[i % 2], (3.24, y, z), (0.2, 0.75, 0.75), (45, 0, 0))
+    for side, rows in ((1, 4), (-1, 2)):
+        for i in range(rows):  # plates along the jaw, and a spine off each
+            y, z = 24.6 + i * 0.1, -2.0 + i * 1.1
+            block("head", "scale", (side * 2.7, y, z), (0.25, 0.8, 0.8), (45, 0, 0))
+            bone("head", "horn", (side * 2.75, y, z), (side * (3.55 - i * 0.05), y - 0.5, z + 0.7), 0.3, 0.3)
+    # an old claw scar through the left brow
+    for a, b in (((-2.45, 29.9), (-1.9, 28.75)), ((-1.3, 27.4), (-0.95, 26.6))):
+        bone("head", "lips", (a[0], a[1], -3.72 if a[1] > 28 else -3.2), (b[0], b[1], -3.72 if b[1] > 28 else -3.2),
+             0.2, 0.1, 0.0)
+    horn(-1)
+    horn(1)
+    block("head", "gold", (3.95, 25.8, 0.3), (0.25, 0.7, 0.25))  # an earring in the right ear
+    block("head", "crimson", (3.95, 24.9, 0.3), (0.45, 1.2, 0.45))
 
 
 def hair():
     # pulled back tight off the brow to a point, two long strands left loose beside the face
     block("head", "hair", (0.0, 31.1, 0.1), (7.0, 1.2, 6.6))
     block("head", "hair", (0.0, 31.8, 0.5), (5.6, 0.5, 5.2))
-    block("head", "hair", (0.0, 30.3, -2.95), (6.5, 1.0, 0.7))
-    block("head", "hair", (0.0, 29.7, -3.05), (0.9, 0.9, 0.4), (0, 0, 45))  # widow's peak
+    block("head", "hair", (0.0, 30.75, -2.95), (6.5, 0.7, 0.7))
+    block("head", "hair", (0.0, 30.4, -3.05), (0.8, 0.8, 0.4), (0, 0, 45))  # widow's peak
+    for side in (-1, 1):
+        for i, x in enumerate((0.9, 1.7)):  # grey combed back from the brow
+            bone("head", "grey", (side * x, 30.6, -3.36), (side * (x + 0.5), 31.75, -2.6), 0.22 - i * 0.05, 0.15)
     block("head", "hair", (0.0, 28.0, 3.1), (6.8, 6.4, 0.8))
     block("head", "hair", (0.0, 25.0, 2.6), (5.0, 1.2, 1.2))  # nape
     for side in (-1, 1):
         block("head", "hair", (side * 3.35, 29.3, 0.8), (0.7, 3.8, 5.0))
         block("head", "hair", (side * 3.35, 26.4, 1.8), (0.7, 2.8, 3.0))
-        block("head", "hair", (side * 3.25, 27.9, -2.0), (0.4, 2.2, 0.7))  # sideburns
+        block("head", "grey", (side * 3.25, 27.9, -2.0), (0.4, 2.2, 0.7))  # sideburns, gone grey
         for i, z in enumerate((-1.4, 0.4, 2.2)):  # combed locks standing off the sides
             bone("head", "hair", (side * 3.62, 31.4 - i * 0.2, z - 0.9), (side * 3.68, 29.8 - i * 0.7, z + 1.1),
                  0.2, 0.5)

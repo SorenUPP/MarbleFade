@@ -194,6 +194,11 @@ public final class SkyCombo {
         fallen.hurt(fallen.damageSources().fall(), LANDING_HIT);
         Reaction.tell(fallen, Reaction.LANDED);
 
+        crater(level, fallen);
+    }
+
+    /** The blast and the rings of broken ground where a body has been driven into it. */
+    static void crater(ServerLevel level, LivingEntity fallen) {
         Vec3 at = fallen.position();
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 0.3, at.z, 1, 0.0, 0.0, 0.0, 0.0);
         level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, at.x, at.y + 0.2, at.z, 25, 1.2, 0.1, 1.2, 0.03);

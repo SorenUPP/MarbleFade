@@ -28,7 +28,8 @@ PIVOTS = {"body": (0, 25, -1.5), "head": (0, 49, -2.5), "right_arm": (11, 46, -1
 
 
 # Models whose group names are the animated parts and whose group origins are their joints
-JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen", "thuy_lei")
+JOINTED = ("seraph", "seraphhalo", "seraphspear", "seraphsigil", "seraphshield", "seraphfallen", "thuy_lei",
+           "thuy_lei_dragon", "thuy_lei_wyrm")
 
 
 def read_png(data):
@@ -119,7 +120,7 @@ def main(source, name="glacier"):
     used = sorted({f["texture"] for e in elements.values() for f in e["faces"].values()
                    if f.get("texture") is not None})
     images = {i: read_png(base64.b64decode(model["textures"][i]["source"].split(",", 1)[1])) for i in used}
-    for size in (ATLAS, ATLAS * 2):
+    for size in (ATLAS, ATLAS * 2, ATLAS * 4, ATLAS * 8):
         offsets, x, y, shelf = {}, 0, 0, 0
         for i in sorted(used, key=lambda i: -images[i][1]):
             w, h, _ = images[i]

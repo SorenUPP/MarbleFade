@@ -48,6 +48,7 @@ public class AirStrikeClient {
                     net.minecraft.client.model.HumanoidModel<?> original) {
                 SymphonyModel model = SymphonyModel.worn();
                 copy(original, model);
+                model.track(wearer);
                 return model;
             }
 

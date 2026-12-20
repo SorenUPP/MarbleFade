@@ -30,6 +30,8 @@ public final class QuadPart {
     /** Slides the limb across its own face, in pixels: right and down are positive in the model. */
     public float shiftX;
     public float shiftY;
+    /** Stretches the limb along its own x axis from the joint, after it has turned. */
+    public float spanX = 1.0F;
 
     private QuadPart(Vector3f pivot, List<Quad> quads) {
         this.pivot = pivot;
@@ -107,6 +109,11 @@ public final class QuadPart {
     public void render(PoseStack poseStack, VertexConsumer consumer, int light, int overlay, int color) {
         poseStack.pushPose();
         this.follow(poseStack);
+        if (this.spanX != 1.0F) {
+            poseStack.translate(this.pivot.x, this.pivot.y, this.pivot.z);
+            poseStack.scale(this.spanX, 1.0F, 1.0F);
+            poseStack.translate(-this.pivot.x, -this.pivot.y, -this.pivot.z);
+        }
         PoseStack.Pose pose = poseStack.last();
         Vector3f normal = new Vector3f();
         Vector3f position = new Vector3f();

@@ -11,10 +11,16 @@ public class ThuyLeiClient {
     public static void register(IEventBus modEventBus) {
         NeoForge.EVENT_BUS.addListener(SkyCinema::tick);
         NeoForge.EVENT_BUS.addListener(SkyCinema::draw);
+        NeoForge.EVENT_BUS.addListener(SkyCinema::distance);
+        NeoForge.EVENT_BUS.addListener(BoundOverlay::draw);
         // Last, so that a player another mod decides not to draw is never left turned
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, VictimAnimation::before);
         NeoForge.EVENT_BUS.addListener(VictimAnimation::after);
-        modEventBus.addListener((EntityRenderersEvent.RegisterRenderers event) ->
-                event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI.get(), ThuyLeiRenderer::new));
+        modEventBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
+            event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI.get(), ThuyLeiRenderer::new);
+            event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI_DRAGON.get(), ThuyLeiDragonRenderer::new);
+            event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI_SNARE.get(), ThuyLeiSnareRenderer::new);
+            event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI_WYRM.get(), ThuyLeiWyrmRenderer::new);
+        });
     }
 }

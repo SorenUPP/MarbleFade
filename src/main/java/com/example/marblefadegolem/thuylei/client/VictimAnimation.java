@@ -1,6 +1,7 @@
 package com.example.marblefadegolem.thuylei.client;
 
 import com.example.marblefadegolem.thuylei.entity.Reaction;
+import com.example.marblefadegolem.thuylei.entity.ThuyLeiDragon;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.PlayerModel;
@@ -8,6 +9,7 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 
 /**
@@ -57,8 +59,8 @@ public final class VictimAnimation {
         float age = now - taken.since() + partialTick;
         float flight = now - taken.launched() + partialTick;
         // Down without the landing being heard of, or far too long gone
-        if (flight > GIVE_UP || taken.stage() == Reaction.LANDED && age > DOWN
-                || taken.stage() != Reaction.LANDED && flight > 15.0F && player.onGround()) {
+        if (flight > GIVE_UP && !player.isPassenger() || taken.stage() == Reaction.LANDED && age > DOWN
+                || taken.stage() != Reaction.LANDED && flight > 15.0F && player.onGround() && !player.isPassenger()) {
             Reaction.SHOWN.remove(player.getId());
             return null;
         }
@@ -75,6 +77,25 @@ public final class VictimAnimation {
             pose.legX = -0.35F * thrown;
             pose.kick = wave * 0.3F;
             pose.legSpread = 0.22F;
+        } else if (taken.stage() == Reaction.HELD) {
+            // Flat on their back across the jaws, head and legs hanging out either side and struggling
+            pose.pitch = -Mth.HALF_PI;
+            pose.head = -0.55F + Mth.sin(age * 0.35F) * 0.12F;
+            pose.armX = -2.6F + Mth.sin(age * 0.8F) * 0.3F;
+            pose.armSpread = 0.3F;
+            pose.legX = 0.45F;
+            pose.kick = Mth.sin(age * 0.9F) * 0.3F;
+            pose.legSpread = 0.1F;
+        } else if (taken.stage() == Reaction.SUSPENDED) {
+            // Hung upright, arms dragged wide, shaking against it
+            float shake = Mth.sin(age * 2.6F) * 0.05F;
+            pose.pitch = -0.2F + shake;
+            pose.head = -0.45F;
+            pose.armX = shake * 2.0F;
+            pose.armSpread = 1.6F + shake;
+            pose.legX = 0.12F;
+            pose.kick = Mth.sin(age * 0.5F) * 0.12F;
+            pose.legSpread = 0.14F;
         } else if (taken.stage() == Reaction.SLAMMED) {
             // Driven down on their back, everything left trailing above
             float hit = ease(age / 3.0F);
@@ -132,8 +153,16 @@ public final class VictimAnimation {
         stack.pushPose();
         turned = true;
         stack.translate(0.0F, MIDDLE - pose.drop, 0.0F);
-        stack.mulPose(Axis.YP.rotationDegrees(-yaw));
-        stack.mulPose(Axis.YP.rotation(pose.twist * pose.weight));
+        if (player.getVehicle() instanceof ThuyLeiDragon dragon) {
+            // Lined up with the dragon's head, whichever way they themselves are looking
+            Vec3 ahead = dragon.facing();
+            stack.mulPose(Axis.YP.rotation((float) -Math.atan2(-ahead.x, ahead.z)));
+            stack.mulPose(Axis.XP.rotation((float) -Math.asin(Mth.clamp(ahead.y, -1.0, 1.0))));
+            stack.mulPose(Axis.YP.rotation(Mth.HALF_PI));
+        } else {
+            stack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            stack.mulPose(Axis.YP.rotation(pose.twist * pose.weight));
+        }
         stack.mulPose(Axis.XP.rotation(pose.pitch * pose.weight));
         stack.mulPose(Axis.ZP.rotation(pose.roll * pose.weight));
         stack.mulPose(Axis.YP.rotationDegrees(yaw));
