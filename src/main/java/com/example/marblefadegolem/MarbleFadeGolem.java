@@ -8,6 +8,7 @@ import com.example.marblefadegolem.rodovia.effect.StunnedEffect;
 import com.example.marblefadegolem.rodovia.registry.RodoviaRegistry;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
 import com.example.marblefadegolem.shared.world.ArenaProtection;
+import com.example.marblefadegolem.thuylei.entity.Reaction;
 import com.example.marblefadegolem.thuylei.registry.ThuyLeiRegistry;
 import com.mojang.logging.LogUtils;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -36,6 +37,7 @@ public class MarbleFadeGolem {
         ModRegistries.EFFECTS.register(modEventBus);
         ModRegistries.ARMOR_MATERIALS.register(modEventBus);
         AirStrike.register(modEventBus);
+        Reaction.register(modEventBus);
         ModRegistries.STRUCTURES.register(modEventBus);
         ModRegistries.STRUCTURE_PIECES.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(BossLimit::onJoin);

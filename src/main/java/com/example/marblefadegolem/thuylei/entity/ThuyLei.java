@@ -96,7 +96,7 @@ public class ThuyLei extends Monster {
             case CARTWHEEL_RIGHT, CARTWHEEL_LEFT -> 16;
             case TORNADO_KICK -> 24;
             case SKY_DASH -> 14;
-            case SKY_CHASE -> 32;
+            case SKY_CHASE -> 56;
             default -> 48;
         };
     }
@@ -133,6 +133,8 @@ public class ThuyLei extends Monster {
             this.impactTicks = 0;
         } else if (id >= FIRST_EVENT && id < FIRST_EVENT + SKY_CHASE) {
             this.kick = id - FIRST_EVENT + 1;
+            // A landing from the last move is not one of this one
+            this.impactTicks = 1000;
             this.kickTicks = 0;
         } else {
             super.handleEntityEvent(id);

@@ -1,12 +1,10 @@
 package com.example.marblefadegolem.thuylei.entity;
 
-import com.example.marblefadegolem.thuylei.registry.ThuyLeiRegistry;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -35,12 +33,6 @@ class KickGoal extends Goal {
     private static final int[] STRING = {6, 11, 19, 29};
     /** How far off the rush into the launch can start from. */
     private static final double DASH_REACH = 8.0;
-    /** How hard the launch throws them up, and the tick he meets them again. */
-    private static final double LAUNCH = 1.15;
-    private static final int SLAM_TICK = 17;
-    /** How long they stay heavy after the slam, in ticks. */
-    private static final int HEAVY = 30;
-
     /** How many of his last moves he will not go back to yet. */
     private static final int REMEMBERED = 3;
     /** What he chooses from up close and from further off, each with how much he favours it. */
@@ -51,6 +43,7 @@ class KickGoal extends Goal {
             {ThuyLei.CARTWHEEL_RIGHT, 10}};
 
     private final ThuyLei boss;
+    private final SkyCombo sky;
     /** The newest last. Either cartwheel is kept as the right one. */
     private final Deque<Integer> recent = new ArrayDeque<>();
     private final Set<LivingEntity> struck = new HashSet<>();
@@ -63,6 +56,7 @@ class KickGoal extends Goal {
     KickGoal(ThuyLei boss) {
         this.boss = boss;
         this.wave = new GroundWave(boss);
+        this.sky = new SkyCombo(boss);
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -191,7 +185,13 @@ class KickGoal extends Goal {
             case ThuyLei.TORNADO_KICK -> this.tornado(target, tick, damage);
             case ThuyLei.HEEL_SLAM -> this.heelSlam(target, tick, damage);
             case ThuyLei.SKY_DASH -> this.skyDash(target, tick, damage);
-            case ThuyLei.SKY_CHASE -> this.skyChase(target, tick, damage);
+            case ThuyLei.SKY_CHASE -> {
+                // It turns to them itself, and they may no longer be his target
+                if (!this.sky.tick(tick)) {
+                    this.drive(0.0);
+                }
+                return;
+            }
             default -> {
             }
         }
@@ -365,62 +365,13 @@ class KickGoal extends Goal {
         this.drive(1.1);
         this.dust(this.boss.position(), 4);
         this.struck.clear();
-        this.touch(target, damage * 0.6F, 0.0, 0.0);
+        this.touch(target, damage * 0.34F, 0.0, 0.0);
         if (this.struck.contains(target)) {
             // Straight up off the end of his foot
-            target.setDeltaMovement(0.0, LAUNCH, 0.0);
-            target.hurtMarked = true;
             this.drive(0.0);
-            this.sound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1.4F, 1.2F);
+            this.sky.launch(target, this.heading);
             this.boss.startKick(ThuyLei.SKY_CHASE);
             this.rest = 24;
-        }
-    }
-
-    /** Up after them, and the heel brought down on them in mid air. */
-    private void skyChase(LivingEntity target, int tick, float damage) {
-        if (target == null || !target.isAlive()) {
-            this.drive(0.0);
-            return;
-        }
-        if (tick < 6) {
-            this.aim(target);
-        } else if (tick < SLAM_TICK) {
-            if (tick == 6) {
-                this.sound(SoundEvents.PLAYER_ATTACK_SWEEP, 1.2F, 0.5F);
-                this.dust(this.boss.position(), 20);
-            }
-            // Makes for a spot just above them and a step short
-            this.face(target);
-            Vec3 to = target.position().add(0.0, 0.8, 0.0).subtract(this.heading).subtract(this.boss.position());
-            Vec3 step = to.scale(0.35);
-            this.boss.setDeltaMovement(step.length() > 1.3 ? step.normalize().scale(1.3) : step);
-        } else if (tick == SLAM_TICK) {
-            this.boss.setDeltaMovement(0.0, 0.25, 0.0);
-            if (this.boss.distanceTo(target) <= 4.0) {
-                this.slamDown(target, damage * 1.3F);
-            }
-        } else {
-            this.drive(0.0);
-        }
-    }
-
-    private void slamDown(LivingEntity target, float damage) {
-        target.invulnerableTime = 0;
-        if (!target.hurt(this.boss.damageSources().mobAttack(this.boss), damage)) {
-            return;
-        }
-        // Heavy first, so the whole of the drop is under it
-        target.addEffect(new MobEffectInstance(ThuyLeiRegistry.CRUSHED, HEAVY), this.boss);
-        target.setDeltaMovement(0.0, -2.0, 0.0);
-        target.hurtMarked = true;
-        this.sound(SoundEvents.PLAYER_ATTACK_CRIT, 1.6F, 0.5F);
-        this.sound(SoundEvents.GENERIC_EXPLODE.value(), 1.0F, 1.3F);
-        if (this.boss.level() instanceof ServerLevel level) {
-            level.sendParticles(ParticleTypes.EXPLOSION, target.getX(), target.getY() + 1.0, target.getZ(), 1, 0.0,
-                    0.0, 0.0, 0.0);
-            level.sendParticles(ParticleTypes.CRIT, target.getX(), target.getY() + 1.0, target.getZ(), 30, 0.3, 0.3,
-                    0.3, 0.6);
         }
     }
 

@@ -232,21 +232,38 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
 
     private void skyChase(float ticks) {
         // The launch: the leg swept from the ground to over his head
-        float up = pulse(ticks, -1.0F, 2.0F, 5.0F, 8.0F);
+        float up = pulse(ticks, -1.0F, 2.0F, 6.0F, 9.0F);
         this.legs(up, -1.75F, 0.0F, 0.15F, 0.2F);
         this.lean = Mth.lerp(up, this.lean, 0.5F);
-        // Rising after them, knees tucked
-        float rise = pulse(ticks, 6.0F, 9.0F, 11.0F, 14.0F);
+        // Rising after them in a corkscrew, knees tucked
+        float rise = pulse(ticks, 8.0F, 10.0F, 15.0F, 18.0F);
         this.legs(rise, -1.0F, 1.6F, 0.2F, 1.2F);
-        this.spin = ease((ticks - 6.0F) / 7.0F) * Mth.TWO_PI;
+        this.spin = ease((ticks - 8.0F) / 9.0F) * Mth.TWO_PI;
+        // First in the air: a straight side kick
+        float first = pulse(ticks, 17.0F, 20.0F, 22.0F, 24.0F);
+        this.legs(first, -1.3F, 0.0F, 0.2F, 1.7F);
+        this.lean = Mth.lerp(first, this.lean, 0.75F);
+        // Second: all the way round with the other leg
+        float second = pulse(ticks, 24.0F, 26.0F, 28.0F, 30.0F);
+        this.legs(second, 0.2F, 1.5F, -1.45F, 0.05F);
+        this.leftLeg.zRot = -0.65F * second;
+        if (ticks > 23.0F && ticks < 29.0F) {
+            this.spin = -ease((ticks - 23.0F) / 5.0F) * Mth.TWO_PI;
+        }
+        // Over forwards above them
+        float tuck = pulse(ticks, 29.0F, 31.0F, 33.0F, 36.0F);
+        if (ticks > 29.0F && ticks < 36.0F) {
+            this.lean = -ease((ticks - 29.0F) / 6.0F) * Mth.TWO_PI;
+        }
+        this.legs(tuck, -1.5F, 1.9F, -1.3F, 2.1F);
         // The heel held high, then down on them
-        float strike = pulse(ticks, 11.0F, 15.0F, 23.0F, 28.0F);
-        float chop = ease((ticks - 16.0F) / 2.0F);
+        float strike = pulse(ticks, 33.0F, 35.0F, 45.0F, 49.0F);
+        float chop = ease((ticks - 36.0F) / 2.0F);
         this.legs(strike, Mth.lerp(chop, -1.95F, -1.35F), 0.05F, -0.3F, 1.8F);
         this.lean = Mth.lerp(strike, this.lean, Mth.lerp(chop, 0.55F, -0.6F));
-        this.hair.xRot = Mth.lerp(Math.max(rise, strike), this.hair.xRot, 1.0F);
+        this.hair.xRot = Mth.lerp(Math.max(rise, Math.max(tuck, strike)), this.hair.xRot, 1.0F);
         this.skirt.xRot = Mth.lerp(Math.max(up, strike), this.skirt.xRot, 0.5F);
-        this.crouch(pulse(ticks, 26.0F, 28.0F, 28.0F, 32.0F));
+        this.crouch(pulse(ticks, 49.0F, 51.0F, 51.0F, 56.0F));
     }
 
     /** Takes both legs some way toward a pose. */

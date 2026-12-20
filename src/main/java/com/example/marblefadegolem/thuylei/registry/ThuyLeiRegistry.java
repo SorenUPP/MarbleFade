@@ -3,6 +3,7 @@ package com.example.marblefadegolem.thuylei.registry;
 import com.example.marblefadegolem.MarbleFadeGolem;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
 import com.example.marblefadegolem.thuylei.effect.CrushedEffect;
+import com.example.marblefadegolem.thuylei.entity.SkyCombo;
 import com.example.marblefadegolem.thuylei.entity.ThuyLei;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffect;
@@ -12,6 +13,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -31,6 +33,10 @@ public class ThuyLeiRegistry {
     public static final DeferredItem<Item> THUY_LEI_SPAWN_EGG = ModRegistries.ITEMS.register("thuy_lei_spawn_egg",
             () -> new DeferredSpawnEggItem(THUY_LEI, 0x151419, 0x8C121C, new Item.Properties()));
 
+    /** On whoever he has kicked into the sky: no harm in itself, and their fall does none either. */
+    public static final DeferredHolder<MobEffect, MobEffect> LAUNCHED =
+            ModRegistries.EFFECTS.register("launched", CrushedEffect::new);
+
     /** What his slam leaves on whoever it sends down: three times their weight for a moment. */
     public static final DeferredHolder<MobEffect, MobEffect> CRUSHED =
             ModRegistries.EFFECTS.register("crushed", () -> new CrushedEffect().addAttributeModifier(Attributes.GRAVITY,
@@ -39,6 +45,7 @@ public class ThuyLeiRegistry {
 
     /** Loads this class, so that what it registers is known before the registers are filled. */
     public static void init() {
+        NeoForge.EVENT_BUS.addListener(SkyCombo::land);
     }
 
     public static void attributes(EntityAttributeCreationEvent event) {
