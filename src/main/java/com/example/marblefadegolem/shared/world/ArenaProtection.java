@@ -34,7 +34,8 @@ public class ArenaProtection {
     }
 
     private static final List<Arena> ARENAS = List.of(
-            Arena.of("rodovia_arena", "tower_blocks", 40.5), Arena.of("split_caldera", "caldera_blocks", 117.0));
+            Arena.of("rodovia_arena", "tower_blocks", 40.5), Arena.of("split_caldera", "caldera_blocks", 117.0),
+            Arena.of("crimson_court", "court_blocks", 125.0));
 
     public static void register() {
         NeoForge.EVENT_BUS.addListener((BlockEvent.BreakEvent event) -> {

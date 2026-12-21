@@ -9,7 +9,13 @@ import com.example.marblefadegolem.thuylei.entity.ThuyLeiIllusion;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiDragon;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiSnare;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiWyrm;
+import com.example.marblefadegolem.thuylei.world.CourtPlacement;
+import com.example.marblefadegolem.thuylei.world.CourtTilePiece;
+import com.example.marblefadegolem.thuylei.world.CrimsonCourt;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.levelgen.structure.StructureType;
+import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
+import net.minecraft.world.level.levelgen.structure.placement.StructurePlacementType;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -77,6 +83,15 @@ public class ThuyLeiRegistry {
                             .noSave()
                             .fireImmune()
                             .build("thuy_lei_snare"));
+
+    /** His arena over the middle of the End island, and the placement that puts it only there. */
+    public static final DeferredHolder<StructureType<?>, StructureType<CrimsonCourt>> COURT_STRUCTURE =
+            ModRegistries.STRUCTURES.register("crimson_court", () -> () -> CrimsonCourt.CODEC);
+    public static final DeferredHolder<StructurePieceType, StructurePieceType> COURT_TILE =
+            ModRegistries.STRUCTURE_PIECES.register("crimson_court_tile",
+                    () -> (StructurePieceType) (context, tag) -> new CourtTilePiece(context.structureTemplateManager(), tag));
+    public static final DeferredHolder<StructurePlacementType<?>, StructurePlacementType<CourtPlacement>> COURT_PLACEMENT =
+            ModRegistries.STRUCTURE_PLACEMENTS.register("crimson_court", () -> () -> CourtPlacement.CODEC);
 
     public static final DeferredItem<Item> THUY_LEI_WYRM_SPAWN_EGG = ModRegistries.ITEMS.register(
             "thuy_lei_wyrm_spawn_egg",

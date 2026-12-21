@@ -1,0 +1,12 @@
+{
+  "structures": [
+    {
+      "structure": "marblefadegolem:crimson_court",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "marblefadegolem:crimson_court",
+    "salt": 1520384761
+  }
+}

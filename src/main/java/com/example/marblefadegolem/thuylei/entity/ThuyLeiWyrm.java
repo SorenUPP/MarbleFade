@@ -1,6 +1,8 @@
 package com.example.marblefadegolem.thuylei.entity;
 
 import com.example.marblefadegolem.thuylei.registry.ThuyLeiRegistry;
+import com.example.marblefadegolem.thuylei.world.CourtEnd;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.sounds.SoundEvents;
@@ -313,6 +315,15 @@ public class ThuyLeiWyrm extends EnderDragon {
     @Override
     public EntityType<?> getType() {
         return ThuyLeiRegistry.THUY_LEI_WYRM.get();
+    }
+
+    /** As he finally falls in his court, the End opens for those who beat him. */
+    @Override
+    protected void tickDeath() {
+        super.tickDeath();
+        if (this.dragonDeathTime == 200 && this.level() instanceof ServerLevel server) {
+            CourtEnd.victory(server);
+        }
     }
 
     @Override
