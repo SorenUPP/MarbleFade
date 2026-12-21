@@ -2,6 +2,8 @@ package com.example.marblefadegolem.thuylei.entity;
 
 import com.example.marblefadegolem.thuylei.registry.ThuyLeiRegistry;
 import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -15,6 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import org.joml.Vector3f;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -52,6 +55,26 @@ class KickGoal extends Goal {
         };
     }
 
+    /** How long before he can use the lasers from the air again, the reach and harm of each blast. */
+    private static final int AIR_REST = 360;
+    private static final double AIR_BLAST = 3.5;
+    private static final DustParticleOptions BEAM_RED =
+            new DustParticleOptions(new Vector3f(0.9F, 0.05F, 0.1F), 1.7F);
+    private static final DustParticleOptions BEAM_GOLD =
+            new DustParticleOptions(new Vector3f(0.95F, 0.7F, 0.25F), 1.0F);
+    private static final DustParticleOptions BEAM_BLACK =
+            new DustParticleOptions(new Vector3f(0.05F, 0.02F, 0.03F), 1.8F);
+
+    /** The longest the illusion lasts before he shows himself, and how long before he can use it again. */
+    static final int ILLUSION_LENGTH = 50;
+    private static final int ILLUSION_REST = 300;
+    /** Below this he is too near for a copy to have room to run at them. */
+    private static final double ILLUSION_MIN = 5.0;
+    private static final DustParticleOptions GLITCH_RED =
+            new DustParticleOptions(new Vector3f(1.0F, 0.12F, 0.2F), 1.3F);
+    private static final DustParticleOptions GLITCH_GOLD =
+            new DustParticleOptions(new Vector3f(0.92F, 0.66F, 0.18F), 1.3F);
+
     /** The tick of the twisting flip he is at the top of it, upside down, and sends a dragon from there. */
     private static final int RUSH_TICK = 15;
     /** How far off the rush into the launch can start from. */
@@ -60,10 +83,10 @@ class KickGoal extends Goal {
     private static final int REMEMBERED = 3;
     /** What he chooses from up close and from further off, each with how much he favours it. */
     private static final int[][] NEAR_MOVES = {{ThuyLei.COMBO, 25}, {ThuyLei.SKY_DASH, 20}, {ThuyLei.HEEL_SLAM, 15},
-            {ThuyLei.TORNADO_KICK, 15}, {ThuyLei.HOP_FLIP, 15}, {ThuyLei.CARTWHEEL_RIGHT, 10}, {ThuyLei.PALM_FAN, 14}, {ThuyLei.DRAGON_DIVE, 24}, {ThuyLei.DRAGON_SEIZE, 26}, {ThuyLei.DRAGON_BARRAGE, 24}, {ThuyLei.SKY_LASER, 24}};
+            {ThuyLei.TORNADO_KICK, 15}, {ThuyLei.HOP_FLIP, 15}, {ThuyLei.AIR_LASER, 18}, {ThuyLei.CARTWHEEL_RIGHT, 10}, {ThuyLei.PALM_FAN, 14}, {ThuyLei.DRAGON_DIVE, 24}, {ThuyLei.DRAGON_SEIZE, 26}, {ThuyLei.DRAGON_BARRAGE, 24}, {ThuyLei.SKY_LASER, 24}};
     private static final int[][] FAR_MOVES = {{ThuyLei.FLYING_KICK, 22}, {ThuyLei.HEEL_SLAM, 20},
             {ThuyLei.SKY_DASH, 20}, {ThuyLei.TORNADO_KICK, 16}, {ThuyLei.SLIDE_KICK, 12},
-            {ThuyLei.CARTWHEEL_RIGHT, 10}, {ThuyLei.PALM_FAN, 26}, {ThuyLei.DRAGON_DIVE, 24}, {ThuyLei.DRAGON_SEIZE, 26}, {ThuyLei.DRAGON_BARRAGE, 24}, {ThuyLei.SKY_LASER, 24}};
+            {ThuyLei.CARTWHEEL_RIGHT, 10}, {ThuyLei.ILLUSION, 30}, {ThuyLei.AIR_LASER, 28}, {ThuyLei.PALM_FAN, 26}, {ThuyLei.DRAGON_DIVE, 24}, {ThuyLei.DRAGON_SEIZE, 26}, {ThuyLei.DRAGON_BARRAGE, 24}, {ThuyLei.SKY_LASER, 24}};
     /** The ticks his three palm strikes land on, how wide each fan opens either side in degrees, and how far it runs. */
     private static final int[] PALMS = {14, 30, 54};
     /** The tick he leaps on, and the tick the recoil of the strike in the air throws him back into a flip. */
@@ -106,6 +129,16 @@ class KickGoal extends Goal {
     private final PalmFan palms;
     private final PhaseShift shift;
     private boolean shifted;
+    /** The copy he has sent, which side of them he goes round, and how long before he may send another. */
+    private ThuyLeiIllusion illusion;
+    private double flankSide = 1.0;
+    private boolean flanked;
+    private int illusionRest;
+    /** The lasers from the air: where he set out from, the three points he is thrown between, and where each hit. */
+    private int airRest;
+    private final Vec3[] airPoints = new Vec3[3];
+    private Vec3 airAim;
+    private final List<Blast> blasts = new ArrayList<>();
     /** The height of the ground he struck the first palm from. */
     private double palmGround;
     private Vec3 heading = Vec3.ZERO;
@@ -147,6 +180,7 @@ class KickGoal extends Goal {
         this.palms.stop();
         this.shift.stop();
         this.dive.stop();
+        this.unveil(false);
         // Never left hanging
         this.boss.setNoGravity(false);
     }
@@ -159,6 +193,9 @@ class KickGoal extends Goal {
         this.seizeRest = Math.max(0, this.seizeRest - 1);
         this.barrageRest = Math.max(0, this.barrageRest - 1);
         this.laserRest = Math.max(0, this.laserRest - 1);
+        this.illusionRest = Math.max(0, this.illusionRest - 1);
+        this.airRest = Math.max(0, this.airRest - 1);
+        this.tickBlasts();
         LivingEntity target = this.boss.getTarget();
         if (this.boss.kick() != ThuyLei.NO_KICK) {
             this.boss.getNavigation().stop();
@@ -201,6 +238,12 @@ class KickGoal extends Goal {
         if (which == ThuyLei.PHASE_SHIFT) {
             this.shifted = true;
         }
+        if (which == ThuyLei.ILLUSION) {
+            this.illusionRest = ILLUSION_REST;
+        }
+        if (which == ThuyLei.AIR_LASER) {
+            this.airRest = AIR_REST;
+        }
         if (which == ThuyLei.SKY_LASER) {
             this.woken50 = true;
             this.laserRest = LASER_REST;
@@ -228,6 +271,9 @@ class KickGoal extends Goal {
         this.landed = false;
         this.face(target);
         this.boss.startKick(which);
+        if (which == ThuyLei.AIR_LASER) {
+            this.airStart(target);
+        }
         // The move first ticks one tick on, so where he stands is taken now
         if (which == ThuyLei.PHASE_SHIFT) {
             this.shift.start();
@@ -268,7 +314,9 @@ class KickGoal extends Goal {
                 || move[0] == ThuyLei.DRAGON_BARRAGE && (!this.failing() || this.barrageRest > 0)
                 || move[0] == ThuyLei.SKY_LASER
                         && (!this.halfway() || this.laserRest > 0 || distance > DASH_REACH);
-        tooFar = tooFar || distance > kickReach(move[0]);
+        tooFar = tooFar || distance > kickReach(move[0])
+                || move[0] == ThuyLei.ILLUSION && (!this.boss.isFast() || this.illusionRest > 0 || distance < ILLUSION_MIN)
+                || move[0] == ThuyLei.AIR_LASER && (!this.boss.isFast() || this.airRest > 0);
         return tooFar || this.recent.contains(move[0]) ? 0 : move[1];
     }
 
@@ -339,6 +387,11 @@ class KickGoal extends Goal {
             case ThuyLei.DRAGON_SEIZE -> this.dragonSeize(target, tick, damage);
             case ThuyLei.SKY_LASER -> this.laserDash(target, tick, damage);
             case ThuyLei.PALM_FAN -> this.palmFan(target, tick, damage);
+            case ThuyLei.ILLUSION -> {
+                this.illusion(target, tick);
+                return;
+            }
+            case ThuyLei.AIR_LASER -> this.airLaser(target, tick, damage);
             case ThuyLei.PHASE_SHIFT -> {
                 if (target != null && tick < PhaseShift.SLAM) {
                     this.face(target);
@@ -553,6 +606,339 @@ class KickGoal extends Goal {
         } else {
             this.drive(0.0);
         }
+    }
+
+    /**
+     * A glitch copy of him sent running at them, while he himself, unseen, goes round one side of them to come in from
+     * behind. As the copy reaches them he shows himself again and the real kick comes from where they are not looking.
+     */
+    private void illusion(LivingEntity target, int tick) {
+        if (!(this.boss.level() instanceof ServerLevel level)) {
+            return;
+        }
+        if (this.illusion == null || tick <= 1) {
+            if (this.illusion == null) {
+                ThuyLeiIllusion copy = ThuyLeiRegistry.THUY_LEI_ILLUSION.get().create(level);
+                if (copy != null) {
+                    copy.send(this.boss, target);
+                    level.addFreshEntity(copy);
+                    this.illusion = copy;
+                }
+                this.flankSide = this.boss.getRandom().nextBoolean() ? 1.0 : -1.0;
+                this.flanked = false;
+                this.crackle(level);
+                this.boss.setInvisible(true);
+                this.sound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 1.5F);
+            }
+        }
+        if (target == null || !target.isAlive()) {
+            this.unveil(true);
+            return;
+        }
+        this.face(target);
+        this.holdFacing();
+        // Out wide to one side first, then in behind them, on the far side from the copy
+        Vec3 from = this.illusion != null && !this.illusion.isRemoved() ? this.illusion.position() : this.boss.position();
+        Vec3 line = target.position().subtract(from).multiply(1.0, 0.0, 1.0);
+        line = line.lengthSqr() > 1.0E-4 ? line.normalize() : this.heading;
+        Vec3 aside = new Vec3(-line.z * this.flankSide, 0.0, line.x * this.flankSide);
+        Vec3 wide = target.position().add(aside.scale(5.0));
+        if (!this.flanked && (this.boss.position().subtract(wide).horizontalDistance() < 2.0 || tick >= 16)) {
+            this.flanked = true;
+        }
+        Vec3 goal = this.flanked ? target.position().add(line.scale(2.6)) : wide;
+        Vec3 to = goal.subtract(this.boss.position()).multiply(1.0, 0.0, 1.0);
+        double speed = Math.min(0.8, to.length() * 0.5);
+        Vec3 step = to.lengthSqr() > 1.0E-4 ? to.normalize().scale(speed) : Vec3.ZERO;
+        this.boss.setDeltaMovement(step.x, this.boss.getDeltaMovement().y, step.z);
+        // Out of hiding once he is behind them and the copy is on them, or the copy is gone
+        boolean behind = this.flanked && to.horizontalDistance() < 1.5;
+        boolean close = this.illusion != null && !this.illusion.isRemoved() && this.illusion.distanceTo(target) < 3.3;
+        boolean gone = this.illusion == null || this.illusion.isRemoved();
+        if (behind && close || gone && tick > 4 || tick >= ILLUSION_LENGTH - 2) {
+            this.unveil(true);
+            // From behind, the real one
+            this.struck.clear();
+            this.landed = false;
+            this.face(target);
+            this.boss.startKick(ThuyLei.FLYING_KICK);
+        }
+    }
+
+    /**
+     * The three points he is thrown between: up on a slant to one side of them, across to the other, and back, each
+     * a little higher than the ground he left.
+     */
+    private void airStart(LivingEntity target) {
+        Vec3 base = this.boss.position();
+        Vec3 ahead = this.heading;
+        double way = this.boss.getRandom().nextBoolean() ? 1.0 : -1.0;
+        Vec3 side = new Vec3(-ahead.z * way, 0.0, ahead.x * way);
+        this.airPoints[0] = base.add(side.scale(9.0)).add(ahead.scale(-2.0)).add(0.0, 12.0, 0.0);
+        this.airPoints[1] = base.add(side.scale(-9.0)).add(ahead.scale(-3.0)).add(0.0, 14.0, 0.0);
+        this.airPoints[2] = base.add(side.scale(9.0)).add(ahead.scale(-4.0)).add(0.0, 13.0, 0.0);
+        this.airAim = null;
+    }
+
+    private void airLaser(LivingEntity target, int tick, float damage) {
+        if (target != null) {
+            this.face(target);
+            this.boss.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ(), 90.0F, 90.0F);
+        }
+        if (tick < ThuyLei.AIR_LEAP) {
+            this.drive(0.0);
+            return;
+        }
+        if (tick >= ThuyLei.AIR_FALL) {
+            // Down again, letting gravity have him
+            this.boss.setNoGravity(false);
+            if (this.boss.onGround()) {
+                this.drive(0.0);
+            }
+            return;
+        }
+        if (this.airPoints[0] == null) {
+            this.airStart(target);
+        }
+        this.boss.setNoGravity(true);
+        int[] shots = ThuyLei.AIR_SHOTS;
+        int leg = tick <= shots[0] ? 0 : tick <= shots[1] ? 1 : 2;
+        Vec3 to = this.airPoints[leg].subtract(this.boss.position());
+        // Flung hard at the start of each leg, by the leap or the laser's kick, then settling at the top
+        boolean flung = tick == ThuyLei.AIR_LEAP || tick == shots[0] + 1 || tick == shots[1] + 1;
+        Vec3 pull = to.scale(flung ? 0.5 : 0.3);
+        if (pull.length() > 1.95) {
+            pull = pull.normalize().scale(1.95);
+        }
+        Vec3 motion = flung ? pull : this.boss.getDeltaMovement().scale(0.4).add(pull.scale(0.6));
+        this.boss.setDeltaMovement(motion);
+        if (tick == ThuyLei.AIR_LEAP) {
+            this.sound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 1.3F, 0.6F);
+            this.dust(this.boss.position(), 16);
+        }
+        if (!(this.boss.level() instanceof ServerLevel level)) {
+            return;
+        }
+        for (int shot : shots) {
+            Vec3 eyes = this.boss.getEyePosition();
+            if (tick >= shot - 7 && tick < shot) {
+                // Gathering at his eyes
+                for (int i = 0; i < 3; i++) {
+                    double angle = this.boss.getRandom().nextDouble() * Math.PI * 2.0;
+                    double r = 0.9 * (shot - tick) / 7.0 + 0.15;
+                    level.sendParticles(BEAM_RED, eyes.x + Math.cos(angle) * r, eyes.y + (this.boss.getRandom()
+                            .nextDouble() - 0.5) * r, eyes.z + Math.sin(angle) * r, 1, 0.0, 0.0, 0.0, 0.0);
+                }
+                if (tick == shot - 7) {
+                    this.sound(SoundEvents.BEACON_ACTIVATE, 1.4F, 1.6F);
+                }
+                // Where it will strike: under their feet, fixed a moment before it fires so it can be stepped out of
+                if (target != null && tick < shot - 4) {
+                    this.airAim = groundUnder(level, target.position());
+                }
+                if (this.airAim != null && tick >= shot - 4) {
+                    for (int i = 0; i < 16; i++) {
+                        double angle = i * Math.PI * 2.0 / 16.0;
+                        level.sendParticles(BEAM_RED, this.airAim.x + Math.cos(angle) * AIR_BLAST * 0.7,
+                                this.airAim.y + 0.15, this.airAim.z + Math.sin(angle) * AIR_BLAST * 0.7, 1, 0.0, 0.0,
+                                0.0, 0.0);
+                    }
+                }
+            }
+            if (tick == shot) {
+                Vec3 at = this.airAim != null ? this.airAim
+                        : groundUnder(level, eyes.add(this.heading.scale(6.0)));
+                this.airAim = at;
+                this.blast(level, at, damage);
+            }
+            if (tick >= shot && tick < shot + 4 && this.airAim != null) {
+                this.beam(level, eyes, this.airAim);
+            }
+        }
+    }
+
+    /** The first solid ground at or below a point. */
+    private static Vec3 groundUnder(ServerLevel level, Vec3 at) {
+        net.minecraft.core.BlockPos.MutableBlockPos pos = net.minecraft.core.BlockPos.containing(at).mutable();
+        for (int i = 0; i < 24 && level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty();
+             i++) {
+            pos.move(0, -1, 0);
+        }
+        return new Vec3(at.x, pos.getY(), at.z);
+    }
+
+    /** The laser itself, from his eyes to the ground: crimson around a core of gold. */
+    private void beam(ServerLevel level, Vec3 from, Vec3 to) {
+        Vec3 line = to.subtract(from);
+        double length = line.length();
+        Vec3 step = line.normalize();
+        for (double d = 0.6; d < length; d += 0.35) {
+            Vec3 at = from.add(step.scale(d));
+            level.sendParticles(BEAM_RED, at.x, at.y, at.z, 2, 0.06, 0.06, 0.06, 0.0);
+            if (((int) (d / 0.35)) % 2 == 0) {
+                level.sendParticles(BEAM_GOLD, at.x, at.y, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+            }
+        }
+    }
+
+    /**
+     * Where the laser strikes. At once: a flash, the ground thrown up in clods, a pillar of crimson fire and a burst
+     * that throws everyone near up and out, and the camera of whoever is near shakes. After: a shockwave runs out
+     * over the ground and knocks down whoever it passes, a seal of gold burns where it struck, ash comes down out of
+     * the pillar and embers smoulder.
+     */
+    private void blast(ServerLevel level, Vec3 at, float damage) {
+        this.blasts.add(new Blast(at, damage));
+        this.boss.blastAt(at);
+        BlockState ground = level.getBlockState(BlockPos.containing(at).below());
+        level.sendParticles(ParticleTypes.FLASH, at.x, at.y + 0.5, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 0.6, at.z, 2, 0.5, 0.2, 0.5, 0.0);
+        level.sendParticles(BEAM_RED, at.x, at.y + 0.8, at.z, 90, 1.4, 0.8, 1.4, 0.25);
+        level.sendParticles(BEAM_GOLD, at.x, at.y + 0.8, at.z, 50, 1.2, 0.6, 1.2, 0.25);
+        level.sendParticles(BEAM_BLACK, at.x, at.y + 0.6, at.z, 60, 1.5, 0.6, 1.5, 0.15);
+        level.sendParticles(ParticleTypes.LAVA, at.x, at.y + 0.2, at.z, 24, 1.0, 0.2, 1.0, 0.0);
+        if (!ground.isAir()) {
+            // Clods of the ground itself, thrown up and out
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground), at.x, at.y + 0.3, at.z, 120,
+                    1.2, 0.4, 1.2, 0.6);
+        }
+        // The pillar: fire driven straight up out of the hit
+        for (int i = 0; i < 40; i++) {
+            double r = this.boss.getRandom().nextDouble() * 0.6;
+            double angle = this.boss.getRandom().nextDouble() * Math.PI * 2.0;
+            level.sendParticles(ParticleTypes.FLAME, at.x + Math.cos(angle) * r, at.y + 0.3, at.z + Math.sin(angle) * r,
+                    0, 0.0, 1.0, 0.0, 0.5 + this.boss.getRandom().nextDouble() * 0.5);
+            level.sendParticles(BEAM_RED, at.x + Math.cos(angle) * r, at.y + i * 0.18, at.z + Math.sin(angle) * r, 1,
+                    0.05, 0.05, 0.05, 0.0);
+        }
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), this.boss.getSoundSource(), 2.4F,
+                0.7F);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.WARDEN_SONIC_BOOM, this.boss.getSoundSource(), 1.6F, 0.7F);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.LIGHTNING_BOLT_IMPACT, this.boss.getSoundSource(), 1.8F,
+                0.6F);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.ENDER_DRAGON_GROWL, this.boss.getSoundSource(), 0.7F,
+                1.5F);
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
+                new net.minecraft.world.phys.AABB(at, at).inflate(AIR_BLAST, 2.0, AIR_BLAST),
+                other -> other != this.boss && other.isAlive() && other.position().distanceTo(at) <= AIR_BLAST)) {
+            Vec3 away = victim.position().subtract(at);
+            this.strike(victim, damage * 0.6F, 1.3, 0.7, away.lengthSqr() > 1.0E-4 ? away : this.heading);
+            this.blasts.get(this.blasts.size() - 1).struck.add(victim);
+        }
+    }
+
+    /** One laser's strike as it plays out over the ticks after. */
+    private static final class Blast {
+        final Vec3 at;
+        final float damage;
+        final Set<LivingEntity> struck = new HashSet<>();
+        int age;
+
+        Blast(Vec3 at, float damage) {
+            this.at = at;
+            this.damage = damage;
+        }
+    }
+
+    /** How far the shockwave runs, how fast, and how long the seal and embers last. */
+    private static final double WAVE_REACH = 7.0;
+    private static final double WAVE_SPEED = 0.7;
+    private static final int SEAL_TIME = 30;
+
+    private void tickBlasts() {
+        if (this.blasts.isEmpty() || !(this.boss.level() instanceof ServerLevel level)) {
+            return;
+        }
+        this.blasts.removeIf(blast -> {
+            blast.age++;
+            this.afterBlast(level, blast);
+            return blast.age > SEAL_TIME;
+        });
+    }
+
+    private void afterBlast(ServerLevel level, Blast blast) {
+        Vec3 at = blast.at;
+        int age = blast.age;
+        double wave = age * WAVE_SPEED;
+        if (wave <= WAVE_REACH) {
+            // The shockwave: a ring of crimson with dust kicked up behind it, gold just inside
+            int points = (int) (wave * 9.0) + 10;
+            for (int i = 0; i < points; i++) {
+                double angle = i * Math.PI * 2.0 / points;
+                double x = at.x + Math.cos(angle) * wave;
+                double z = at.z + Math.sin(angle) * wave;
+                level.sendParticles(BEAM_RED, x, at.y + 0.2, z, 1, 0.05, 0.08, 0.05, 0.0);
+                if (i % 3 == 0) {
+                    level.sendParticles(BEAM_GOLD, at.x + Math.cos(angle) * (wave - 0.6), at.y + 0.15,
+                            at.z + Math.sin(angle) * (wave - 0.6), 1, 0.0, 0.0, 0.0, 0.0);
+                    level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, x, at.y + 0.1, z, 0, Math.cos(angle) * 0.1,
+                            0.05, Math.sin(angle) * 0.1, 1.0);
+                }
+            }
+            // Whoever it runs under is knocked off their feet, once
+            for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class,
+                    new net.minecraft.world.phys.AABB(at, at).inflate(wave + 0.6, 1.5, wave + 0.6),
+                    other -> other != this.boss && other.isAlive() && !blast.struck.contains(other)
+                            && Math.abs(other.position().distanceTo(at) - wave) < 0.8)) {
+                blast.struck.add(victim);
+                Vec3 away = victim.position().subtract(at);
+                this.strike(victim, blast.damage * 0.25F, 0.6, 0.5, away.lengthSqr() > 1.0E-4 ? away : this.heading);
+            }
+        }
+        if (age % 2 == 0) {
+            // The seal burned into the ground: two rings and six spokes, turning, fading out
+            double fade = 1.0 - age / (double) SEAL_TIME;
+            double turn = age * 0.05;
+            int ring = (int) (24 * fade) + 6;
+            for (int i = 0; i < ring; i++) {
+                double angle = turn + i * Math.PI * 2.0 / ring;
+                level.sendParticles(BEAM_GOLD, at.x + Math.cos(angle) * 2.6, at.y + 0.1, at.z + Math.sin(angle) * 2.6,
+                        1, 0.0, 0.0, 0.0, 0.0);
+                level.sendParticles(BEAM_RED, at.x + Math.cos(-angle) * 1.6, at.y + 0.1, at.z + Math.sin(-angle) * 1.6,
+                        1, 0.0, 0.0, 0.0, 0.0);
+            }
+            for (int spoke = 0; spoke < 6 && fade > 0.3; spoke++) {
+                double angle = turn + spoke * Math.PI / 3.0;
+                for (double d = 0.4; d < 2.6; d += 0.45) {
+                    level.sendParticles(BEAM_GOLD, at.x + Math.cos(angle) * d, at.y + 0.1, at.z + Math.sin(angle) * d,
+                            1, 0.0, 0.0, 0.0, 0.0);
+                }
+            }
+        }
+        if (age < 14) {
+            // Ash falling out of the pillar
+            level.sendParticles(BEAM_BLACK, at.x, at.y + 5.0 - age * 0.25, at.z, 4, 0.7, 0.6, 0.7, 0.0);
+            level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y + 3.0, at.z, 2, 0.5, 1.2, 0.5, 0.02);
+        }
+        // Embers smouldering where it struck
+        if (age % 3 == 0) {
+            double r = this.boss.getRandom().nextDouble() * 2.8;
+            double angle = this.boss.getRandom().nextDouble() * Math.PI * 2.0;
+            level.sendParticles(ParticleTypes.SMALL_FLAME, at.x + Math.cos(angle) * r, at.y + 0.1,
+                    at.z + Math.sin(angle) * r, 2, 0.1, 0.05, 0.1, 0.005);
+        }
+    }
+
+    /** Seen again, in a crackle of static if it is the moment he comes out of hiding. */
+    private void unveil(boolean burst) {
+        this.illusion = null;
+        if (!this.boss.isInvisible()) {
+            return;
+        }
+        this.boss.setInvisible(false);
+        if (burst && this.boss.level() instanceof ServerLevel level) {
+            this.crackle(level);
+            this.sound(SoundEvents.ENDERMAN_TELEPORT, 1.2F, 0.7F);
+        }
+    }
+
+    private void crackle(ServerLevel level) {
+        level.sendParticles(GLITCH_RED, this.boss.getX(), this.boss.getY() + 1.2, this.boss.getZ(), 30, 0.4, 0.9,
+                0.4, 0.0);
+        level.sendParticles(GLITCH_GOLD, this.boss.getX(), this.boss.getY() + 1.2, this.boss.getZ(), 30, 0.4, 0.9,
+                0.4, 0.0);
+        level.sendParticles(new DustParticleOptions(new Vector3f(0.05F, 0.02F, 0.03F), 1.2F), this.boss.getX(), this.boss.getY() + 1.2, this.boss.getZ(),
+                16, 0.3, 0.8, 0.3, 0.15);
     }
 
     /** Upside down at the top of the twisting flip, once he is worn down: a dragon sent straight at them. */

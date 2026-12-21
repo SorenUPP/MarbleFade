@@ -18,6 +18,7 @@ public class ThuyLeiClient {
         NeoForge.EVENT_BUS.addListener(VictimAnimation::after);
         modEventBus.addListener((EntityRenderersEvent.RegisterRenderers event) -> {
             event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI.get(), ThuyLeiRenderer::new);
+            event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI_ILLUSION.get(), ThuyLeiRenderer::new);
             event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI_DRAGON.get(), ThuyLeiDragonRenderer::new);
             event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI_SNARE.get(), ThuyLeiSnareRenderer::new);
             event.registerEntityRenderer(ThuyLeiRegistry.THUY_LEI_WYRM.get(), ThuyLeiWyrmRenderer::new);

@@ -11,6 +11,12 @@ import net.minecraft.world.phys.Vec3;
 public class ThuyLeiShake {
     public static float strength(Entity entity, Vec3 camera, float partialTick) {
         if (entity instanceof ThuyLei boss) {
+            // His lasers shake hardest of all, measured from where they strike
+            float blast = boss.blastTicks(partialTick);
+            double close = 1.0 - boss.blastPos().distanceTo(camera) / (SlamShake.RANGE * 1.5);
+            if (close > 0.0 && blast < SlamShake.DURATION * 1.6F) {
+                return 3.0F * (float) close * (1.0F - blast / (SlamShake.DURATION * 1.6F));
+            }
             float age = boss.impactTicks(partialTick);
             double near = 1.0 - boss.position().distanceTo(camera) / SlamShake.RANGE;
             if (near > 0.0 && age < SlamShake.DURATION) {

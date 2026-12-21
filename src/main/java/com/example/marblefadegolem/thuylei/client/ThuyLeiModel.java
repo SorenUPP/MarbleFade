@@ -200,6 +200,7 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
             }
             case ThuyLei.DRAGON_BARRAGE -> this.barrage(ticks, ageInTicks);
             case ThuyLei.PALM_FAN -> this.palmFan(ticks);
+            case ThuyLei.AIR_LASER -> this.airLaser(boss, ticks, ageInTicks);
             case ThuyLei.PHASE_SHIFT -> this.phaseShift(ticks, ageInTicks);
             case ThuyLei.DRAGON_DIVE -> {
                 // Coiling up into the change, then deep over the landing
@@ -314,6 +315,55 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
         float flare = Math.max(Math.max(stance, strike), tuck);
         this.hair.xRot = Mth.lerp(flare, this.hair.xRot, 0.5F + 0.6F * Math.max(strike, tuck));
         this.skirt.xRot = Mth.lerp(Math.max(strike, tuck), this.skirt.xRot, 0.35F);
+    }
+
+    /**
+     * Sunk low, then up into the air with one knee drawn high and bent over them, his face turned down to where the
+     * laser will land. He shakes as each gathers, and each one's kick snaps him back.
+     */
+    private void airLaser(ThuyLei boss, float ticks, float ageInTicks) {
+        this.crouch(1.3F * pulse(ticks, 0.0F, 4.0F, 5.0F, 7.0F));
+        float aloft = pulse(ticks, ThuyLei.AIR_LEAP, ThuyLei.AIR_LEAP + 4.0F, ThuyLei.AIR_FALL,
+                ThuyLei.AIR_FALL + 8.0F);
+        float drift = Mth.sin(ageInTicks * 0.2F);
+        this.legs(aloft, -1.1F + drift * 0.08F, 1.7F, 0.25F - drift * 0.08F, 0.45F);
+        this.lean = Mth.lerp(aloft, this.lean, -0.35F);
+        this.head.xRot = Mth.lerp(aloft, this.head.xRot,
+                Mth.clamp(boss.getXRot(), -30.0F, 75.0F) * Mth.DEG_TO_RAD);
+        this.hair.xRot = Mth.lerp(aloft, this.hair.xRot, 0.9F + drift * 0.1F);
+        this.skirt.xRot = Mth.lerp(aloft, this.skirt.xRot, 0.4F);
+        // In flight the whole of him lies along the slant he is thrown on, head first, legs trailing
+        double[] now = boss.ghost(0);
+        double[] before = boss.ghost(2);
+        if (now != null && before != null && aloft > 0.0F) {
+            double dx = now[0] - before[0];
+            double dy = now[1] - before[1];
+            double dz = now[2] - before[2];
+            float body = (float) now[3] * Mth.DEG_TO_RAD;
+            // Toward his left, and toward where he faces
+            double left = dx * Mth.cos(body) + dz * Mth.sin(body);
+            double ahead = -dx * Mth.sin(body) + dz * Mth.cos(body);
+            double speed = Math.sqrt(dx * dx + dy * dy + dz * dz) / 2.0;
+            float fly = aloft * (float) Mth.clamp((speed - 0.15) / 0.45, 0.0, 1.0);
+            float upright = (float) Math.max(Math.abs(dy), 0.2);
+            this.roll = Mth.lerp(fly, this.roll, Mth.clamp((float) Math.atan2(left, upright), -1.3F, 1.3F));
+            this.lean = Mth.lerp(fly, this.lean, Mth.clamp((float) Math.atan2(-ahead, upright), -1.0F, 1.0F));
+            this.legs(fly, 0.15F, 0.15F, 0.35F, 0.25F);
+            this.head.xRot = Mth.lerp(fly, this.head.xRot, -0.3F);
+            this.hair.xRot = Mth.lerp(fly, this.hair.xRot, 1.4F);
+            this.skirt.xRot = Mth.lerp(fly, this.skirt.xRot, 0.6F);
+        }
+        for (int shot : ThuyLei.AIR_SHOTS) {
+            float charge = pulse(ticks, shot - 7.0F, shot - 1.0F, shot, shot + 1.0F);
+            this.lean += Mth.sin(ageInTicks * 2.8F) * 0.05F * charge;
+            float recoil = pulse(ticks, shot, shot + 1.5F, shot + 3.0F, shot + 10.0F);
+            this.lean = Mth.lerp(recoil, this.lean, 0.75F);
+            this.legs(recoil, 0.45F, 0.35F, 0.7F, 0.3F);
+            this.head.xRot = Mth.lerp(recoil, this.head.xRot, -0.4F);
+            this.hair.xRot = Mth.lerp(recoil, this.hair.xRot, 1.3F);
+        }
+        this.crouch(1.2F * pulse(ticks, ThuyLei.AIR_FALL + 8.0F, ThuyLei.AIR_FALL + 10.0F, ThuyLei.AIR_FALL + 10.0F,
+                ThuyLei.AIR_FALL + 16.0F));
     }
 
     private static final float[] RAISED_RIGHT = {2.01F, -1.71F, 0.57F, 0.25F, -0.94F, 0.86F};

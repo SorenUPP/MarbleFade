@@ -5,6 +5,7 @@ import com.example.marblefadegolem.shared.registry.ModRegistries;
 import com.example.marblefadegolem.thuylei.effect.CrushedEffect;
 import com.example.marblefadegolem.thuylei.entity.SkyCombo;
 import com.example.marblefadegolem.thuylei.entity.ThuyLei;
+import com.example.marblefadegolem.thuylei.entity.ThuyLeiIllusion;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiDragon;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiSnare;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiWyrm;
@@ -32,6 +33,17 @@ public class ThuyLeiRegistry {
                     // Sent every tick, or his dives lag behind the blows
                     .updateInterval(1)
                     .build("thuy_lei"));
+
+    /** A glitch copy of him, sent to draw the eye. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ThuyLeiIllusion>> THUY_LEI_ILLUSION =
+            ModRegistries.ENTITY_TYPES.register("thuy_lei_illusion",
+                    () -> EntityType.Builder.<ThuyLeiIllusion>of(ThuyLeiIllusion::new, MobCategory.MISC)
+                            .sized(0.8F, 2.4F)
+                            .eyeHeight(2.05F)
+                            .clientTrackingRange(10)
+                            .updateInterval(1)
+                            .noSave()
+                            .build("thuy_lei_illusion"));
 
     /** His dragon shape. */
     public static final DeferredHolder<EntityType<?>, EntityType<ThuyLeiDragon>> THUY_LEI_DRAGON =
@@ -90,6 +102,7 @@ public class ThuyLeiRegistry {
 
     public static void attributes(EntityAttributeCreationEvent event) {
         event.put(THUY_LEI.get(), ThuyLei.createAttributes().build());
+        event.put(THUY_LEI_ILLUSION.get(), ThuyLei.createAttributes().build());
         event.put(THUY_LEI_WYRM.get(), ThuyLeiWyrm.createAttributes().build());
     }
 

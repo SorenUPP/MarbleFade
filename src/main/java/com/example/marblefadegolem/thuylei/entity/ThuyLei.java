@@ -1,6 +1,14 @@
 package com.example.marblefadegolem.thuylei.entity;
 
+import com.example.marblefadegolem.MarbleFadeGolem;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import org.joml.Vector3f;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -27,6 +35,7 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -71,6 +80,19 @@ public class ThuyLei extends Monster {
     static final float PALM_HEALTH = 0.2F;
     /** At the same point, he turns on himself and the dragon takes his place. */
     public static final int PHASE_SHIFT = 17;
+    /** With his speed: a glitch copy of him runs at them while he slips round behind for the real kick. */
+    public static final int ILLUSION = 18;
+    /**
+     * With his speed: up into the air on a slant, a laser into the ground under them, and its recoil throws him
+     * across to the other side for the next, three times over.
+     */
+    public static final int AIR_LASER = 19;
+    /** The tick he leaps on, the ticks each laser fires on, and the tick he lets himself fall. */
+    public static final int AIR_LEAP = 6;
+    public static final int[] AIR_SHOTS = {20, 38, 56};
+    public static final int AIR_FALL = 60;
+    /** The highest of the moves, for the events that start them. */
+    private static final int LAST_KICK = AIR_LASER;
     /** Once he is worn down: up, into the dragon and down on them. */
     public static final int DRAGON_DIVE = 11;
     /** Nearer the end: the kick upward, and dragons to seize whoever is there and slam them down. */
@@ -86,6 +108,20 @@ public class ThuyLei extends Monster {
     /** Entity events that start each on the client, in the order above, and the one for the heel landing. */
     private static final byte FIRST_EVENT = 80;
     private static final byte IMPACT_EVENT = 100;
+    /** A laser of his has struck the ground, where BLAST_AT says. */
+    private static final byte BLAST_EVENT = 101;
+    private static final EntityDataAccessor<Vector3f> BLAST_AT =
+            SynchedEntityData.defineId(ThuyLei.class, EntityDataSerializers.VECTOR3);
+    private int blastTicks = 1000;
+    /** From half his health on he moves three times as fast, and the client draws him glitching as he goes. */
+    public static final float HASTE_HEALTH = 0.5F;
+    private static final ResourceLocation HASTE =
+            ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "thuy_lei_haste");
+    private static final EntityDataAccessor<Boolean> FAST =
+            SynchedEntityData.defineId(ThuyLei.class, EntityDataSerializers.BOOLEAN);
+    /** Client side: where he has been, newest first, as x, y, z and the turn of his body, for the glitch to trail. */
+    private static final int GHOSTS = 14;
+    private final Deque<double[]> ghosts = new ArrayDeque<>();
     private static final EntityDataAccessor<Boolean> DRAGON =
             SynchedEntityData.defineId(ThuyLei.class, EntityDataSerializers.BOOLEAN);
 
@@ -141,6 +177,8 @@ public class ThuyLei extends Monster {
             case SKY_LASER -> 14;
             case PALM_FAN -> 72;
             case PHASE_SHIFT -> PhaseShift.LENGTH;
+            case ILLUSION -> KickGoal.ILLUSION_LENGTH;
+            case AIR_LASER -> AIR_FALL + 24;
             case LASER_CHARGE -> ThuyLeiSnare.END + 8;
             case DRAGON_DIVE -> DragonDive.LANDING + 20;
             case DRAGON_SEIZE -> 64;
@@ -166,6 +204,20 @@ public class ThuyLei extends Monster {
         return this.kickTicks + partialTick;
     }
 
+    /** Server side: one of his lasers has struck the ground there. */
+    void blastAt(Vec3 at) {
+        this.entityData.set(BLAST_AT, at.toVector3f());
+        this.level().broadcastEntityEvent(this, BLAST_EVENT);
+    }
+
+    public Vec3 blastPos() {
+        return new Vec3(this.entityData.get(BLAST_AT));
+    }
+
+    public float blastTicks(float partialTick) {
+        return this.blastTicks + partialTick;
+    }
+
     /** Server side: the heel has come down. */
     void impact() {
         this.level().broadcastEntityEvent(this, IMPACT_EVENT);
@@ -177,9 +229,11 @@ public class ThuyLei extends Monster {
 
     @Override
     public void handleEntityEvent(byte id) {
-        if (id == IMPACT_EVENT) {
+        if (id == BLAST_EVENT) {
+            this.blastTicks = 0;
+        } else if (id == IMPACT_EVENT) {
             this.impactTicks = 0;
-        } else if (id >= FIRST_EVENT && id < FIRST_EVENT + PHASE_SHIFT) {
+        } else if (id >= FIRST_EVENT && id < FIRST_EVENT + LAST_KICK) {
             this.kick = id - FIRST_EVENT + 1;
             // A landing from the last move is not one of this one
             this.impactTicks = 1000;
@@ -193,8 +247,89 @@ public class ThuyLei extends Monster {
     public void tick() {
         super.tick();
         this.impactTicks = Math.min(this.impactTicks + 1, 1000);
+        this.blastTicks = Math.min(this.blastTicks + 1, 1000);
         if (this.kick != NO_KICK && ++this.kickTicks >= length(this.kick)) {
             this.kick = NO_KICK;
+        }
+        if (this.level().isClientSide) {
+            this.trailGhosts();
+        }
+    }
+
+    /** Whether this is only a glitch copy of him. */
+    protected boolean isIllusion() {
+        return false;
+    }
+
+    /** Whether he has his speed: three times as fast, and glitching. */
+    public boolean isFast() {
+        return this.entityData.get(FAST);
+    }
+
+    /** Client side: where he was that many ticks ago, or nothing if that is further back than remembered. */
+    @Nullable
+    public double[] ghost(int ticksBack) {
+        int i = 0;
+        for (double[] ghost : this.ghosts) {
+            if (i++ == ticksBack) {
+                return ghost;
+            }
+        }
+        return null;
+    }
+
+    private void trailGhosts() {
+        if (!this.isFast() || this.isDragon()) {
+            this.ghosts.clear();
+            return;
+        }
+        this.ghosts.addFirst(new double[] {this.getX(), this.getY(), this.getZ(), this.yBodyRot});
+        if (this.ghosts.size() > GHOSTS) {
+            this.ghosts.removeLast();
+        }
+        // Stray pixels of crimson and gold shaken off him as he goes, but none while he is hidden
+        double[] back = this.ghost(3);
+        if (back != null && !this.isInvisible() && this.position().distanceToSqr(back[0], back[1], back[2]) > 0.25) {
+            for (int i = 0; i < 3; i++) {
+                boolean red = this.random.nextBoolean();
+                this.level().addParticle(new DustParticleOptions(red ? GLITCH_RED : GLITCH_GOLD, 0.7F),
+                        this.getX() + (this.random.nextDouble() - 0.5) * 1.2, this.getY() + this.random.nextDouble()
+                                * 2.4, this.getZ() + (this.random.nextDouble() - 0.5) * 1.2, 0.0, 0.0, 0.0);
+            }
+        }
+    }
+
+    private static final Vector3f GLITCH_RED = new Vector3f(1.0F, 0.12F, 0.2F);
+    private static final Vector3f GLITCH_GOLD = new Vector3f(0.92F, 0.66F, 0.18F);
+
+    /** Server side: takes up or lets go of his speed as his health crosses half. */
+    private void updateHaste() {
+        boolean fast = this.isIllusion()
+                || !this.isDragon() && this.getHealth() <= this.getMaxHealth() * HASTE_HEALTH;
+        if (fast == this.isFast()) {
+            return;
+        }
+        this.entityData.set(FAST, fast);
+        AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed == null) {
+            return;
+        }
+        if (fast) {
+            speed.addOrUpdateTransientModifier(new AttributeModifier(HASTE, 2.0,
+                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            if (this.level() instanceof ServerLevel level) {
+                // The moment it takes him: a jolt of crimson and gold and a crackle
+                level.sendParticles(new DustParticleOptions(GLITCH_RED, 1.4F), this.getX(), this.getY() + 1.2,
+                        this.getZ(), 40, 0.6, 1.0, 0.6, 0.0);
+                level.sendParticles(new DustParticleOptions(GLITCH_GOLD, 1.4F), this.getX(), this.getY() + 1.2,
+                        this.getZ(), 40, 0.6, 1.0, 0.6, 0.0);
+                level.sendParticles(new DustParticleOptions(new Vector3f(0.05F, 0.02F, 0.03F), 1.2F), this.getX(), this.getY() + 1.2, this.getZ(), 30,
+                        0.5, 0.9, 0.5, 0.2);
+            }
+            this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.6F, 0.6F);
+            this.playSound(SoundEvents.BEACON_POWER_SELECT, 1.4F, 1.8F);
+        } else {
+            speed.removeModifier(HASTE);
         }
     }
 
@@ -202,6 +337,8 @@ public class ThuyLei extends Monster {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DRAGON, false);
+        builder.define(FAST, false);
+        builder.define(BLAST_AT, new Vector3f());
     }
 
     /** Everyone who has hurt him in this fight, still alive and in reach of his changing. */
@@ -269,12 +406,15 @@ public class ThuyLei extends Monster {
     protected void customServerAiStep() {
         super.customServerAiStep();
         this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
+        this.updateHaste();
     }
 
     @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
-        this.bossEvent.addPlayer(player);
+        if (!this.isIllusion()) {
+            this.bossEvent.addPlayer(player);
+        }
     }
 
     @Override
