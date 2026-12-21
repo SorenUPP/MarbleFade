@@ -43,6 +43,8 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
     private float drop;
     /** Tipped over sideways: positive takes his head to his left. */
     private float roll;
+    /** Across from the middle, where he turns and tips about: under the foot he stands on, in blocks. */
+    private float pivotX;
 
     public ThuyLeiModel(ResourceManager resources) {
         JsonObject json;
@@ -83,6 +85,7 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
         this.spin = 0.0F;
         this.drop = 0.0F;
         this.roll = 0.0F;
+        this.pivotX = 0.0F;
         this.lean = -0.08F * move;
 
         this.head.yRot = Mth.clamp(netHeadYaw, -45.0F, 45.0F) * Mth.DEG_TO_RAD;
@@ -212,6 +215,11 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
             }
             default -> {
             }
+        }
+        // Spotting: through a turn his eyes stay on them until the last, then the head whips round ahead of him
+        if (this.spin != 0.0F) {
+            float turned = Mth.wrapDegrees(this.spin * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
+            this.head.yRot = Mth.clamp(this.head.yRot - Mth.clamp(turned, -1.0F, 1.0F), -1.2F, 1.2F);
         }
     }
 
@@ -416,14 +424,18 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
     }
 
     private void cartwheel(float ticks, float way) {
-        float air = pulse(ticks, 1.0F, 5.0F, 11.0F, 15.0F);
-        this.roll = way * ease((ticks - 2.0F) / 12.0F) * Mth.TWO_PI;
+        // Sunk into the takeoff, then over sideways and turned all the way round at once, a twisting aerial
+        this.crouch(1.2F * pulse(ticks, 0.0F, 2.5F, 2.5F, 4.0F));
+        float air = pulse(ticks, 3.0F, 8.0F, 24.0F, 28.0F);
+        float over = ease((ticks - 4.0F) / 22.0F);
+        this.roll = way * over * Mth.TWO_PI;
+        this.spin = -way * over * Mth.TWO_PI;
         this.legs(air, 0.0F, 0.05F, 0.0F, 0.05F);
         // Legs thrown wide, like spokes
         this.rightLeg.zRot = 0.85F * air;
         this.leftLeg.zRot = -0.85F * air;
         this.hair.xRot = Mth.lerp(air, this.hair.xRot, 0.6F);
-        this.crouch(pulse(ticks, 12.0F, 14.0F, 14.0F, 16.0F));
+        this.crouch(pulse(ticks, 27.0F, 29.0F, 29.0F, 32.0F));
     }
 
     private void heelSlam(ThuyLei boss, float ticks, float partialTick) {
@@ -501,16 +513,44 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
         QuadPart shin = side > 0 ? this.rightShin : this.leftShin;
         QuadPart standing = side > 0 ? this.leftLeg : this.rightLeg;
         QuadPart standingShin = side > 0 ? this.leftShin : this.rightShin;
-        leg.xRot = Mth.lerp(amount, leg.xRot, -0.25F);
-        leg.zRot = Mth.lerp(amount, leg.zRot, side * raise);
-        shin.xRot = Mth.lerp(amount, shin.xRot, Mth.lerp(open, 1.6F, 0.05F));
-        // The leg he stands on stays under him as he tips
-        standing.xRot = Mth.lerp(amount, standing.xRot, 0.05F);
-        standing.zRot = Mth.lerp(amount, standing.zRot, -side * tip);
-        standingShin.xRot = Mth.lerp(amount, standingShin.xRot, 0.2F);
-        this.roll = Mth.lerp(amount, this.roll, side * tip);
-        this.hair.xRot = Mth.lerp(amount, this.hair.xRot, 0.7F);
-        this.skirt.xRot = Mth.lerp(amount, this.skirt.xRot, 0.35F);
+        float strike = snap(open);
+        float fold = refold(amount, open);
+        // The knee comes up in front, folded tight; the hip turning over carries it out to the side as the shin snaps
+        // straight, and on the way down it folds back in before the foot is set down
+        float thigh = Mth.lerp(strike, -1.45F, -0.3F) - 0.5F * fold;
+        float out = side * raise * Mth.lerp(strike, 0.45F, 1.0F);
+        float bend = Mth.lerp(strike, 2.2F, 0.05F) + 1.9F * fold;
+        leg.xRot = Mth.lerp(amount, leg.xRot, thigh);
+        leg.zRot = Mth.lerp(amount, leg.zRot, out);
+        shin.xRot = Mth.lerp(amount, shin.xRot, bend);
+        // The body leans well away to carry the leg, a little back, and all of it turns over the standing foot
+        float away = side * tip * 1.4F * Mth.lerp(strike, 0.5F, 1.0F);
+        float back = 0.15F * strike;
+        this.roll = Mth.lerp(amount, this.roll, away);
+        this.lean = Mth.lerp(amount, this.lean, back);
+        this.stand(standing, standingShin, amount, away, back);
+        this.hair.xRot = Mth.lerp(amount, this.hair.xRot, 0.7F + 0.3F * strike);
+        this.skirt.xRot = Mth.lerp(amount, this.skirt.xRot, 0.35F + 0.15F * strike);
+    }
+
+    /** The leg he stands on: kept straight down under him however he tips, the knee soft, his weight sunk onto it. */
+    private void stand(QuadPart standing, QuadPart standingShin, float amount, float roll, float lean) {
+        standing.xRot = Mth.lerp(amount, standing.xRot, lean - 0.12F);
+        standing.zRot = Mth.lerp(amount, standing.zRot, -roll);
+        standingShin.xRot = Mth.lerp(amount, standingShin.xRot, 0.3F);
+        this.drop += 0.08F * amount;
+        this.pivotX = Mth.lerp(amount, this.pivotX, standing.pivot.x);
+    }
+
+    /** A strike: most of the way out at once, the last of it eased in. */
+    private static float snap(float open) {
+        float rest = 1.0F - Mth.clamp(open, 0.0F, 1.0F);
+        return 1.0F - rest * rest * rest;
+    }
+
+    /** How far the knee folds back in on the way down: none going out, most halfway back. */
+    private static float refold(float amount, float open) {
+        return Mth.clamp(open, 0.0F, 1.0F) * amount * (1.0F - amount) * 4.0F * (open >= 1.0F ? 1.0F : 0.0F);
     }
 
     /**
@@ -613,12 +653,12 @@ public class ThuyLeiModel extends EntityModel<ThuyLei> {
     /** Turns and leans the whole of him about the hips. */
     private void ride(PoseStack poseStack) {
         float hips = this.rightLeg.pivot.y;
-        poseStack.translate(0.0F, hips + this.drop, 0.0F);
+        poseStack.translate(this.pivotX, hips + this.drop, 0.0F);
         poseStack.mulPose(Axis.YP.rotation(this.spin));
         // Model space has y down, so a negative turn about x tips the head back
         poseStack.mulPose(Axis.XP.rotation(-this.lean));
         poseStack.mulPose(Axis.ZP.rotation(this.roll));
-        poseStack.translate(0.0F, -hips, 0.0F);
+        poseStack.translate(-this.pivotX, -hips, 0.0F);
     }
 
     /** His eyes, carried by his head. */

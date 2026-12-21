@@ -134,7 +134,7 @@ public class ThuyLei extends Monster {
             case FLYING_KICK -> 24;
             case HOP_FLIP -> 32;
             case COMBO -> 36;
-            case CARTWHEEL_RIGHT, CARTWHEEL_LEFT -> 16;
+            case CARTWHEEL_RIGHT, CARTWHEEL_LEFT -> 32;
             case TORNADO_KICK -> 24;
             case SKY_DASH -> 14;
             case SKY_CHASE -> 56;

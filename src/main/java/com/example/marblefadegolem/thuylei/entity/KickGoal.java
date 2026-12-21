@@ -37,6 +37,23 @@ class KickGoal extends Goal {
     private static final double TOUCH = 1.3;
     /** The ticks on which the four kicks of the string land. */
     private static final int[] STRING = {6, 11, 19, 29};
+    /**
+     * The furthest off each kick is started from: near enough that it lands, given how far it carries him. Inside
+     * reach but further than this he walks in closer first.
+     */
+    private static double kickReach(int move) {
+        return switch (move) {
+            case ThuyLei.COMBO -> 2.8;
+            case ThuyLei.HOP_FLIP -> 3.5;
+            case ThuyLei.TORNADO_KICK -> 4.0;
+            case ThuyLei.SLIDE_KICK -> 4.5;
+            case ThuyLei.FLYING_KICK, ThuyLei.HEEL_SLAM -> 6.0;
+            default -> Double.MAX_VALUE;
+        };
+    }
+
+    /** The tick of the twisting flip he is at the top of it, upside down, and sends a dragon from there. */
+    private static final int RUSH_TICK = 15;
     /** How far off the rush into the launch can start from. */
     private static final double DASH_REACH = 8.0;
     /** How many of his last moves he will not go back to yet. */
@@ -177,6 +194,10 @@ class KickGoal extends Goal {
         boolean changing = !this.shifted && this.last();
         int which = changing ? ThuyLei.PHASE_SHIFT : rising ? ThuyLei.DRAGON_BARRAGE : seizing ? ThuyLei.DRAGON_SEIZE
                 : burning ? ThuyLei.SKY_LASER : waking ? ThuyLei.DRAGON_DIVE : this.choose(distance);
+        if (which == ThuyLei.NO_KICK) {
+            // Nothing of his lands from here: he keeps closing in
+            return;
+        }
         if (which == ThuyLei.PHASE_SHIFT) {
             this.shifted = true;
         }
@@ -225,6 +246,9 @@ class KickGoal extends Goal {
         for (int[] move : moves) {
             total += this.weight(move, distance);
         }
+        if (total == 0) {
+            return ThuyLei.NO_KICK;
+        }
         int roll = this.boss.getRandom().nextInt(total);
         for (int[] move : moves) {
             roll -= this.weight(move, distance);
@@ -244,6 +268,7 @@ class KickGoal extends Goal {
                 || move[0] == ThuyLei.DRAGON_BARRAGE && (!this.failing() || this.barrageRest > 0)
                 || move[0] == ThuyLei.SKY_LASER
                         && (!this.halfway() || this.laserRest > 0 || distance > DASH_REACH);
+        tooFar = tooFar || distance > kickReach(move[0]);
         return tooFar || this.recent.contains(move[0]) ? 0 : move[1];
     }
 
@@ -299,8 +324,8 @@ class KickGoal extends Goal {
             case ThuyLei.FLYING_KICK -> this.flyingKick(target, tick, damage);
             case ThuyLei.HOP_FLIP -> this.hopFlip(target, tick, damage);
             case ThuyLei.COMBO -> this.combo(target, tick, damage);
-            case ThuyLei.CARTWHEEL_RIGHT -> this.cartwheel(tick, 1.0);
-            case ThuyLei.CARTWHEEL_LEFT -> this.cartwheel(tick, -1.0);
+            case ThuyLei.CARTWHEEL_RIGHT -> this.cartwheel(target, tick, 1.0);
+            case ThuyLei.CARTWHEEL_LEFT -> this.cartwheel(target, tick, -1.0);
             case ThuyLei.TORNADO_KICK -> this.tornado(target, tick, damage);
             case ThuyLei.HEEL_SLAM -> this.heelSlam(target, tick, damage);
             case ThuyLei.SKY_DASH -> this.skyDash(target, tick, damage);
@@ -413,13 +438,17 @@ class KickGoal extends Goal {
     }
 
     /** Over sideways and back to his feet, out of the line of whatever was aimed at him. */
-    private void cartwheel(int tick, double side) {
+    private void cartwheel(LivingEntity target, int tick, double side) {
+        if (tick == RUSH_TICK && this.worn() && target != null && target.isAlive()) {
+            this.rusher(target);
+        }
         Vec3 aside = new Vec3(-this.heading.z * side, 0.0, this.heading.x * side);
-        if (tick == 2) {
-            this.boss.setDeltaMovement(aside.x * 0.55, 0.42, aside.z * 0.55);
-            this.sound(SoundEvents.PLAYER_ATTACK_WEAK, 1.0F, 0.8F);
-        } else if (tick > 2 && tick < 13) {
-            this.boss.setDeltaMovement(aside.x * 0.45, this.boss.getDeltaMovement().y, aside.z * 0.45);
+        if (tick == 3) {
+            // High, so the turn in the air can be slow
+            this.boss.setDeltaMovement(aside.x * 0.4, 0.9, aside.z * 0.4);
+            this.sound(SoundEvents.PLAYER_ATTACK_WEAK, 1.0F, 0.7F);
+        } else if (tick > 3 && tick < 28 && !this.boss.onGround()) {
+            this.boss.setDeltaMovement(aside.x * 0.32, this.boss.getDeltaMovement().y, aside.z * 0.32);
         } else {
             this.drive(0.0);
         }
@@ -524,6 +553,19 @@ class KickGoal extends Goal {
         } else {
             this.drive(0.0);
         }
+    }
+
+    /** Upside down at the top of the twisting flip, once he is worn down: a dragon sent straight at them. */
+    private void rusher(LivingEntity target) {
+        if (!(this.boss.level() instanceof ServerLevel level)) {
+            return;
+        }
+        ThuyLeiDragon dragon = ThuyLeiRegistry.THUY_LEI_DRAGON.get().create(level);
+        if (dragon != null) {
+            dragon.rush(this.boss, this.boss.position().add(0.0, 1.0, 0.0), target);
+            level.addFreshEntity(dragon);
+        }
+        this.sound(SoundEvents.ENDER_DRAGON_GROWL, 1.6F, 1.4F);
     }
 
     /** Once he is worn down, the leap lets loose a dragon to either side that hunts. */

@@ -12,6 +12,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -60,6 +62,13 @@ public class ThuyLeiDragon extends Entity {
     private static final byte IMPACT_EVENT = 100;
     static final int HUNTER = 1;
     static final int BOMB = 3;
+    /** One sent straight at someone from the top of his twisting flip, to burst where it strikes. */
+    static final int RUSHER = 4;
+    /** The longest a rusher flies before it bursts anyway, and how wide its burst reaches. */
+    private static final int RUSH_TIME = 60;
+    private static final double RUSH_BLAST = 3.5;
+    private static final DustParticleOptions GOLD =
+            new DustParticleOptions(new Vector3f(0.9F, 0.68F, 0.2F), 1.4F);
     /** Ticks a barrage dragon takes to reach its spot, and how wide it bursts. */
     static final int FALL = 20;
     private static final double BLAST = 3.0;
@@ -129,12 +138,21 @@ public class ThuyLeiDragon extends Entity {
         this.bend = burst.add(-ahead.z * side * 9.0, 5.0, ahead.x * side * 9.0);
     }
 
+    /** Server side, before it joins the level: one sent at someone, a little up first and then straight down on them. */
+    void rush(ThuyLei owner, Vec3 burst, LivingEntity prey) {
+        this.entityData.set(FLANK, RUSHER);
+        this.set(owner, burst, burst);
+        this.prey = prey;
+        Vec3 to = prey.getBoundingBox().getCenter().subtract(burst);
+        this.velocity = to.normalize().add(0.0, 0.5, 0.0).normalize().scale(0.55);
+    }
+
     public int flank() {
         return this.entityData.get(FLANK);
     }
 
     public float size() {
-        return this.flank() == 0 ? 1.25F : this.flank() == SEIZER ? 0.9F : 0.75F;
+        return this.flank() == 0 ? 1.25F : this.flank() == SEIZER || this.flank() == RUSHER ? 0.9F : 0.75F;
     }
 
     /** Server side: move the spot it is making for. */
@@ -298,6 +316,10 @@ public class ThuyLeiDragon extends Entity {
                     this.grasp(owner);
                     return;
                 }
+                if (this.flank() == RUSHER) {
+                    this.charge(owner);
+                    return;
+                }
                 if (Math.abs(this.flank()) == BOMB) {
                     this.plunge(owner);
                     return;
@@ -391,6 +413,78 @@ public class ThuyLeiDragon extends Entity {
             // Up and away
             this.velocity = this.velocity.add(0.0, 0.45, 0.0);
             return;
+        }
+    }
+
+    /**
+     * A rusher on the server: swinging round onto its prey, faster and faster, and bursting on the first one it
+     * reaches, on the ground, or when it has flown long enough.
+     */
+    private void charge(ThuyLei owner) {
+        if (!(this.level() instanceof ServerLevel level)) {
+            return;
+        }
+        int age = (int) this.age(0.0F);
+        if (this.prey != null && this.prey.isAlive()) {
+            Vec3 to = this.prey.getBoundingBox().getCenter().subtract(this.position());
+            double speed = Math.min(1.35, 0.55 + age * 0.05);
+            Vec3 heading = this.velocity.normalize().lerp(to.normalize(), age < 4 ? 0.12 : 0.35);
+            this.velocity = (heading.lengthSqr() > 1.0E-6 ? heading.normalize() : to.normalize()).scale(speed);
+        }
+        Vec3 from = this.position();
+        Vec3 to = from.add(this.velocity);
+        this.setPos(to);
+        level.sendParticles(ParticleTypes.FLAME, to.x, to.y, to.z, 3, 0.2, 0.2, 0.2, 0.01);
+        level.sendParticles(MARK, to.x, to.y, to.z, 2, 0.3, 0.3, 0.3, 0.0);
+        boolean struck = !level.getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(BITE),
+                other -> other != owner && other.isAlive() && (other == this.prey || other instanceof Player)
+                        && clipped(other.getBoundingBox().inflate(BITE * 0.5), from, to)).isEmpty();
+        BlockPos block = BlockPos.containing(to);
+        boolean grounded = !level.getBlockState(block).getCollisionShape(level, block).isEmpty();
+        if (struck || grounded || age > RUSH_TIME) {
+            this.detonate(level, owner, to);
+            this.discard();
+        }
+    }
+
+    private static boolean clipped(AABB reach, Vec3 from, Vec3 to) {
+        return reach.contains(from) || reach.contains(to) || reach.clip(from, to).isPresent();
+    }
+
+    /**
+     * A rusher bursting: a ball of crimson, black and gold with a ring running out over the ground, and whoever it
+     * catches thrown clear, set alight in dragon fire and slowed as it burns.
+     */
+    private void detonate(ServerLevel level, ThuyLei owner, Vec3 at) {
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+        level.sendParticles(MARK, at.x, at.y, at.z, 90, 1.4, 1.2, 1.4, 0.3);
+        level.sendParticles(GOLD, at.x, at.y, at.z, 60, 1.4, 1.2, 1.4, 0.3);
+        level.sendParticles(ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 40, 1.2, 0.8, 1.2, 0.05);
+        level.sendParticles(ParticleTypes.LAVA, at.x, at.y, at.z, 16, 1.0, 0.4, 1.0, 0.0);
+        for (int i = 0; i < 48; i++) {
+            double angle = i * Math.PI * 2.0 / 48.0;
+            // A flat ring of fire thrown out from where it struck
+            level.sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.2, at.z, 0, Math.cos(angle), 0.0,
+                    Math.sin(angle), 0.45);
+            level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, at.x, at.y + 0.2, at.z, 0, Math.cos(angle) * 0.6,
+                    0.2, Math.sin(angle) * 0.6, 0.35);
+        }
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), this.getSoundSource(), 2.2F,
+                0.7F + this.random.nextFloat() * 0.2F);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.ENDER_DRAGON_SHOOT, this.getSoundSource(), 1.6F, 0.8F);
+        float damage = (float) owner.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.7F;
+        for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(RUSH_BLAST),
+                other -> other != owner && other.isAlive() && other.getBoundingBox().getCenter().distanceTo(at)
+                        <= RUSH_BLAST)) {
+            victim.invulnerableTime = 0;
+            if (victim.hurt(owner.damageSources().mobAttack(owner), damage)) {
+                Vec3 away = victim.position().subtract(at);
+                victim.knockback(1.0, -away.x, -away.z);
+                victim.setDeltaMovement(victim.getDeltaMovement().add(0.0, 0.45, 0.0));
+                victim.hurtMarked = true;
+            }
+            victim.igniteForSeconds(4.0F);
+            victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 1), owner);
         }
     }
 
