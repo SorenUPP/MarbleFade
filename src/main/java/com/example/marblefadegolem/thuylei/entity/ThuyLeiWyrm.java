@@ -38,11 +38,25 @@ public class ThuyLeiWyrm extends EnderDragon {
     /** Client side: where the middle of it has been, newest first. */
     private final Deque<Vec3> trail = new ArrayDeque<>();
     private Vec3 heading = new Vec3(0.0, 0.0, -1.0);
+    private Vec3 headingO = this.heading;
+    /**
+     * Client side: how far along its wingbeat it is, and how much it is climbing, gliding down or diving just now,
+     * each eased so the wings change what they do smoothly.
+     */
+    private float wingPhase;
+    private float wingPhaseO;
+    private float climb;
+    private float glide;
+    private float dive;
     /** How far out and how high above the ground it circles, and how far round ahead it aims, in radians. */
     private static final double RADIUS = 36.0;
     private static final double HEIGHT = 26.0;
+    /** The lowest it ever flies above the ground beneath it. */
+    private static final double FLOOR = 5.0;
     private static final double LEAD = 0.55;
     private static final double RANGE = 160.0;
+    /** The extra push each tick along the way it flies. */
+    private static final double THRUST = 0.035;
     /** The least time it circles before it may dive, the longest a dive lasts, and the time between its fire. */
     private static final int CIRCLE_TIME = 140;
     private static final int DIVE_TIME = 120;
@@ -63,7 +77,9 @@ public class ThuyLeiWyrm extends EnderDragon {
     public void tick() {
         super.tick();
         if (this.level().isClientSide) {
+            this.headingO = this.heading;
             this.trail.addFirst(this.position());
+            this.feelFlight();
             if (this.trail.size() > TRAIL) {
                 this.trail.removeLast();
             }
@@ -71,7 +87,8 @@ public class ThuyLeiWyrm extends EnderDragon {
             if (last.length > 6) {
                 Vec3 along = last[0].subtract(last[6]).multiply(1.0, 0.4, 1.0);
                 if (along.lengthSqr() > 0.01) {
-                    this.heading = along.normalize();
+                    // Eased toward the new way rather than snapped to it
+                    this.heading = this.heading.lerp(along.normalize(), 0.35).normalize();
                 }
             }
         }
@@ -83,13 +100,20 @@ public class ThuyLeiWyrm extends EnderDragon {
      */
     public Vec3 along(double arc, float partialTick) {
         Vec3 here = this.getPosition(partialTick);
+        Vec3 facing = this.heading(partialTick);
         if (arc <= 0.0) {
-            return here.add(this.heading.scale(-arc));
+            return here.add(facing.scale(-arc));
         }
         Vec3 from = here;
         double left = arc;
-        Vec3 direction = this.heading.scale(-1.0);
+        Vec3 direction = facing.scale(-1.0);
+        // The newest point is where it is at the end of this tick, ahead of where it is drawn: start behind it
+        boolean first = true;
         for (Vec3 point : this.trail) {
+            if (first) {
+                first = false;
+                continue;
+            }
             double gap = from.distanceTo(point);
             if (gap > 1.0E-4) {
                 direction = point.subtract(from).normalize();
@@ -103,8 +127,52 @@ public class ThuyLeiWyrm extends EnderDragon {
         return from.add(direction.scale(left));
     }
 
+    private void feelFlight() {
+        Vec3 velocity = Vec3.ZERO;
+        int i = 0;
+        Vec3 newest = null;
+        for (Vec3 point : this.trail) {
+            if (i == 0) {
+                newest = point;
+            } else if (i == 4) {
+                velocity = newest.subtract(point).scale(0.25);
+                break;
+            }
+            i++;
+        }
+        float rising = (float) velocity.y;
+        this.climb += (Mth.clamp((rising - 0.05F) / 0.25F, 0.0F, 1.0F) - this.climb) * 0.1F;
+        this.glide += (Mth.clamp((-rising - 0.08F) / 0.3F, 0.0F, 1.0F) - this.glide) * 0.08F;
+        this.dive += (Mth.clamp((-rising - 0.45F) / 0.35F, 0.0F, 1.0F) - this.dive) * 0.12F;
+        this.wingPhaseO = this.wingPhase;
+        // Hard, quick beats climbing, slow ones gliding, all but still in a dive
+        this.wingPhase += (0.1F + 0.08F * this.climb) * (1.0F - 0.75F * this.glide) * (1.0F - 0.8F * this.dive);
+    }
+
+    public float wingPhase(float partialTick) {
+        return Mth.lerp(partialTick, this.wingPhaseO, this.wingPhase);
+    }
+
+    public float climb() {
+        return this.climb;
+    }
+
+    public float glide() {
+        return this.glide;
+    }
+
+    public float dive() {
+        return this.dive;
+    }
+
     public Vec3 heading() {
         return this.heading;
+    }
+
+    /** The way it faces, between the last tick and this one. */
+    public Vec3 heading(float partialTick) {
+        Vec3 between = this.headingO.lerp(this.heading, partialTick);
+        return between.lengthSqr() > 1.0E-6 ? between.normalize() : this.heading;
     }
 
     /**
@@ -149,8 +217,11 @@ public class ThuyLeiWyrm extends EnderDragon {
             this.diving = false;
             double angle = Math.atan2(this.getZ() - centre.z, this.getX() - centre.x)
                     + (this.clockwise ? LEAD : -LEAD);
-            double height = ground + HEIGHT + Math.sin(this.tickCount * 0.025) * 6.0;
-            aim = new Vec3(centre.x + Math.cos(angle) * RADIUS, height, centre.z + Math.sin(angle) * RADIUS);
+            // Never a flat circle: it weaves in and out and swoops up and down on long, slow curves
+            double weave = RADIUS + Math.sin(this.tickCount * 0.021) * 12.0 + Math.sin(this.tickCount * 0.047) * 5.0;
+            double height = ground + HEIGHT + Math.sin(this.tickCount * 0.019) * 9.0
+                    + Math.sin(this.tickCount * 0.053 + 1.7) * 3.5;
+            aim = new Vec3(centre.x + Math.cos(angle) * weave, height, centre.z + Math.sin(angle) * weave);
             if (target != null && this.modeTicks > CIRCLE_TIME && this.random.nextInt(50) == 0) {
                 this.diving = true;
                 this.modeTicks = 0;
@@ -159,6 +230,11 @@ public class ThuyLeiWyrm extends EnderDragon {
                 this.spit(target);
             }
         }
+        // Never closer than FLOOR to the ground under it, or just ahead of it, dive or not
+        Vec3 ahead = this.position().add(this.getDeltaMovement().multiply(6.0, 0.0, 6.0));
+        double below = Math.max(this.groundAt(this.position()), this.groundAt(ahead));
+        double floor = below + FLOOR;
+        aim = new Vec3(aim.x, Math.max(aim.y, floor + 1.0), aim.z);
         if (!this.diving && this.getY() < ground + 8.0) {
             // Never left skimming the ground: straight back up
             aim = new Vec3(aim.x, Math.max(aim.y, ground + HEIGHT), aim.z);
@@ -167,11 +243,29 @@ public class ThuyLeiWyrm extends EnderDragon {
         // The vanilla flight barely climbs or sinks, so the wyrm steers its own height: steep in a dive, easier round
         double rise = Mth.clamp((aim.y - this.getY()) * (this.diving ? 0.08 : 0.04), this.diving ? -0.9 : -0.4, 0.5);
         Vec3 motion = this.getDeltaMovement();
-        this.setDeltaMovement(motion.x, motion.y + (rise - motion.y) * 0.2, motion.z);
+        double lift = 0.2;
+        if (this.getY() < floor) {
+            // Too low: pulled straight up, harder the deeper it sank
+            rise = Math.max(rise, 0.25 + (floor - this.getY()) * 0.3);
+            lift = 0.6;
+            if (this.diving) {
+                this.diving = false;
+                this.modeTicks = 0;
+                this.clockwise = !this.clockwise;
+            }
+        }
+        // A push along the way it already flies, on top of the vanilla thrust: it is faster than the Ender Dragon
+        Vec3 along = new Vec3(motion.x, 0.0, motion.z);
+        Vec3 push = along.lengthSqr() > 1.0E-4 ? along.normalize().scale(THRUST) : Vec3.ZERO;
+        this.setDeltaMovement(motion.x + push.x, motion.y + (rise - motion.y) * lift, motion.z + push.z);
         if (phase != EnderDragonPhase.CHARGING_PLAYER) {
             this.getPhaseManager().setPhase(EnderDragonPhase.CHARGING_PLAYER);
         }
         this.getPhaseManager().getPhase(EnderDragonPhase.CHARGING_PLAYER).setTarget(aim);
+    }
+
+    private double groundAt(Vec3 at) {
+        return this.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(at)).getY();
     }
 
     /** A ball of its fire from the head, at where they stand. */

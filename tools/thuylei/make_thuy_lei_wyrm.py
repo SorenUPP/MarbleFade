@@ -33,6 +33,8 @@ base.PALETTE.update({
     "silk": [(96, 12, 22), (112, 16, 26), (128, 20, 32)],
     "silk_dark": [(54, 8, 14), (66, 10, 18)],
     "silk_lit": [(152, 26, 36), (170, 34, 42)],
+    # the wings: one deep, near-black crimson, plain
+    "wing": [(34, 5, 10), (38, 6, 11), (42, 7, 12)],
     "tooth": [(206, 196, 176), (224, 214, 194)],
     "eye": [(255, 40, 30), (255, 90, 50)],
     "spark": [(255, 196, 90), (255, 220, 140)],
@@ -317,15 +319,10 @@ def wing(side):
                 mid = between3(origin, between3(a, b, (k + 0.5) / count),
                                0.8 + 0.2 * abs(2.0 * (k + 0.5) / count - 1.0) if scalloped else 1.0)
                 span = math.dist(a, b) / count
-                material = ("silk", "silk_dark", "silk", "silk_dark", "silk_lit", "silk_dark")[k % 6]
                 dark = between3(origin, mid, 0.3)
-                # dark leathery near the bones, silk beyond, a gold line between the two
-                bone(name, "hide" if k % 2 else "hide_dark", origin, dark, span * 0.4, 0.5, 0.0, face=f.u)
-                bone(name, material, dark, mid, span * 1.25, 0.5, 0.0, face=f.u)
-                if k % 2 == 0:
-                    bone(name, "gold", between3(origin, mid, 0.3), between3(origin, mid, 0.33), span * 1.2, 0.7, 0.0,
-                         face=f.u)
-                    base.block(name, "gold_lit", between3(origin, mid, 0.66), (1.5, 1.5, 0.9), (0, 0, 45))
+                # plain dark membrane, blacker near the bones, with nothing laid over it
+                bone(name, "hide_dark", origin, dark, span * 0.4, 0.5, 0.0, face=f.u)
+                bone(name, "wing", dark, mid, span * 1.25, 0.5, 0.0, face=f.u)
             if scalloped and previous is not None:
                 bone(name, "gold", previous, end, 0.9, 0.9, 0.2, face=f.u)
             previous = end
@@ -352,9 +349,9 @@ def wing(side):
         hook = add(tip, add(mul(f.u, 4.0), mul(f.t, -2.0)))
         bone(name, "tooth", tip, hook, 1.0, 1.0, 0.2, face=f.u)
         drop = add(tip, (0.0, -14.0, 0.0))
-        bone(name, "silk", add(tip, (0.0, -1.0, 0.0)), drop, 1.2, 0.8, 0.0, face=f.u)
+        bone(name, "wing", add(tip, (0.0, -1.0, 0.0)), drop, 1.2, 0.8, 0.0, face=f.u)
         bone(name, "gold", drop, add(drop, (0.0, -2.0, 0.0)), 2.2, 2.2, 0.0, face=f.u)
-        bone(name, "silk_lit", add(drop, (0.0, -2.0, 0.0)), add(drop, (0.0, -7.0, 0.0)), 1.6, 0.6, 0.0, face=f.u)
+        bone(name, "wing", add(drop, (0.0, -2.0, 0.0)), add(drop, (0.0, -7.0, 0.0)), 1.6, 0.6, 0.0, face=f.u)
     # armour over the root of the wing: stepped plates with gold rims and a gem
     for k in range(3):
         y = r * 0.8 + 1.0 + k * 1.2
@@ -369,42 +366,18 @@ def wing(side):
         for a, b, drop in ((start, elbow, 10.0 + k * 2.0), (elbow, wrist, 14.0 - k * 2.0)):
             top = between3(a, b, share)
             foot = (top[0], top[1] - drop, top[2])
-            bone(name, "silk_dark" if k % 2 else "silk", top, foot, 2.6, 0.5, 0.0, face=f.u)
+            bone(name, "wing", top, foot, 2.6, 0.5, 0.0, face=f.u)
             bone(name, "gold", foot, (foot[0], foot[1] - 0.8, foot[2]), 3.0, 0.8, 0.0, face=f.u)
             base.block(name, "gold_lit", (foot[0], foot[1] - 1.8, foot[2]), (1.2, 1.2, 1.2), (0, 0, 45))
-    # thin secondary spars in each gap and an embroidered gold band across the silk
+    # thin secondary spars in each gap
     for j in range(len(tips) - 1):
         mid = between3(tips[j], tips[j + 1], 0.5)
         end = between3(wrist, mid, 0.84)
         bone(name, "horn", wrist, end, 1.1, 1.1, 0.3, face=f.u)
-        base.block(name, "gold_lit", end, (1.6, 1.6, 1.0), (0, 0, 45))
-        previous = None
-        for k in range(7):
-            point = between3(wrist, between3(tips[j], tips[j + 1], k / 6), 0.58 + 0.04 * (k % 2))
-            if previous is not None:
-                bone(name, "gold_dark", previous, point, 0.6, 0.7, 0.1, face=f.u)
-            if k % 2 == 0:
-                base.block(name, "silk_lit", point, (1.4, 1.4, 0.8), (0, 0, 45))
-            previous = point
-    for a, b, width in ((start, elbow, 6.8), (elbow, wrist, 5.2)):
-        for share in (0.1, 0.2, 0.4, 0.5, 0.6, 0.8, 0.9):
-            bone(name, "hide_lit", between3(a, b, share - 0.04), between3(a, b, share + 0.04), width + 0.8, width - 0.4,
-                 0.0, face=f.u)
-            base.block(name, "gold_lit", between3(a, b, share), (0.9, 0.9, 0.9), (0, 45, 0))
     for tip in tips:
         for share in (0.35, 0.62, 0.85):
             spot = between3(wrist, tip, share)
             bone(name, "tooth", spot, add(spot, add(mul(f.u, 3.2), mul(f.t, 1.2))), 0.9, 0.9, 0.2, face=f.u)
-    for j in range(len(tips) - 1):
-        for reach, material in ((0.38, "gold_dark"), (0.84, "gold")):
-            previous = None
-            for k in range(7):
-                point = between3(wrist, between3(tips[j], tips[j + 1], k / 6), reach)
-                if previous is not None:
-                    bone(name, material, previous, point, 0.55, 0.65, 0.1, face=f.u)
-                if k % 2 == 1:
-                    base.block(name, "silk_lit", point, (1.3, 1.3, 0.8), (0, 0, 45))
-                previous = point
     # the wing's thumb claw at the wrist, and gold bands across the leading edge
     thumb = add(wrist, add(mul(f.u, 7.0), mul(f.t, -9.0)))
     bone(name, "tooth", wrist, thumb, 2.2, 2.2, 0.3, face=f.u)

@@ -18,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -35,8 +36,8 @@ public class ThuyLeiWyrmRenderer extends EntityRenderer<ThuyLeiWyrm> {
     private static final double STEP = 10.0 / 16.0;
     private static final double NECK = 5.0 / 16.0;
     /** The scale it is drawn at, and how far ahead of the middle of its body the head is, in blocks. */
-    private static final float SIZE = 1.125F;
-    private static final double HEAD = 13.5;
+    private static final float SIZE = 1.4F;
+    private static final double HEAD = 16.8;
     /** How much longer its wings reach than the first design. */
     private static final float SPAN = 1.7F;
     /** The segments that carry the wings and ribbons, the fore legs and the hind legs. */
@@ -108,25 +109,34 @@ public class ThuyLeiWyrmRenderer extends EntityRenderer<ThuyLeiWyrm> {
 
         // Its own way of flying: a slow, heavy beat, a quick stroke down and a long lift, the whole serpent
         // heaving with it, rolling into its turns and trailing its ribbons behind
-        float cycle = age * 0.105F;
+        float cycle = dragon.wingPhase(partialTick);
+        float climb = dragon.climb();
+        float glide = dragon.glide();
+        float dive = dragon.dive();
+        // Wider, harder strokes climbing; held nearly still, just rippling, gliding or diving
+        float reach = (0.62F + 0.3F * climb) * (1.0F - 0.8F * glide) * (1.0F - 0.9F * dive);
+        float flutter = Mth.sin(age * 0.6F) * 0.04F * Math.max(glide, dive);
         float stroke = Mth.sin(cycle - 0.7F * Mth.sin(cycle));
         float lift = Mth.cos(cycle - 0.7F * Mth.sin(cycle));
-        Vec3 here = dragon.heading();
+        Vec3 here = dragon.heading(partialTick);
         Vec3 later = dragon.along(14.0, partialTick).subtract(dragon.along(2.0, partialTick));
         float bank = later.lengthSqr() > 1.0E-4
                 ? (float) Mth.clamp(-(here.x * later.normalize().z - here.z * later.normalize().x) * 2.2, -0.5, 0.5)
                 : 0.0F;
-        this.heave = stroke * 0.45F;
+        this.heave = stroke * 0.45F * (0.4F + 0.6F * reach / 0.62F);
         this.cycle = cycle;
-        this.rightWing.spanX = SPAN;
-        this.leftWing.spanX = SPAN;
-        this.rightWing.zRot = -0.1F - stroke * 0.62F + bank;
-        this.leftWing.zRot = -this.rightWing.zRot + 2.0F * bank;
-        // The tips sweep forward as they come down and trail as they rise
-        this.rightWing.xRot = -lift * 0.2F;
-        this.leftWing.xRot = -lift * 0.2F;
-        this.rightWing.yRot = -stroke * 0.12F;
-        this.leftWing.yRot = stroke * 0.12F;
+        // Folded in to a narrow blade in a dive
+        this.rightWing.spanX = SPAN * (1.0F - 0.45F * dive);
+        this.leftWing.spanX = this.rightWing.spanX;
+        // Banking harder into turns the more it glides, as a bird does
+        float roll = bank * (1.0F + 0.8F * glide);
+        this.rightWing.zRot = -0.1F - stroke * reach + roll + flutter - 0.25F * dive;
+        this.leftWing.zRot = -this.rightWing.zRot + 2.0F * roll;
+        // The tips sweep forward as they come down and trail as they rise, and back hard in a dive
+        this.rightWing.xRot = -lift * 0.2F * (reach / 0.62F) + 0.35F * dive;
+        this.leftWing.xRot = this.rightWing.xRot;
+        this.rightWing.yRot = -stroke * 0.12F * (reach / 0.62F);
+        this.leftWing.yRot = -this.rightWing.yRot;
         this.rightRibbon.zRot = Mth.sin(cycle * 1.5F) * 0.08F + 0.1F;
         this.leftRibbon.zRot = -this.rightRibbon.zRot;
         this.rightRibbon.xRot = 0.15F - stroke * 0.12F;
@@ -140,6 +150,7 @@ public class ThuyLeiWyrmRenderer extends EntityRenderer<ThuyLeiWyrm> {
         this.leftLeg.xRot = this.rightLeg.xRot;
 
         this.place(dragon, -HEAD, partialTick, age, origin, this.head, poseStack);
+        this.turnHead(dragon, age, partialTick, poseStack);
         this.head.render(poseStack, body, light, overlay, -1);
         this.jaw.render(poseStack, body, light, overlay, -1);
         this.eyes.render(poseStack, buffer.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)),
@@ -169,12 +180,44 @@ public class ThuyLeiWyrmRenderer extends EntityRenderer<ThuyLeiWyrm> {
         super.render(dragon, yaw, partialTick, poseStack, buffer, light);
     }
 
+    /**
+     * The head on its neck: it turns to keep its eyes on the nearest player, sways as it flies, drops its snout on
+     * the downstroke and lifts it on the rise, and snaps forward on a dive.
+     */
+    private void turnHead(ThuyLeiWyrm dragon, float age, float partialTick, PoseStack poseStack) {
+        float look = 0.0F;
+        float lookUp = 0.0F;
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        Vec3 at = dragon.along(-HEAD, partialTick);
+        Vec3 ahead = dragon.along(-HEAD - 0.5, partialTick).subtract(dragon.along(-HEAD + 0.5, partialTick));
+        if (player != null && ahead.lengthSqr() > 1.0E-6) {
+            Vec3 to = player.getEyePosition(partialTick).subtract(at);
+            double facing = Math.atan2(ahead.x, ahead.z);
+            double wanted = Math.atan2(to.x, to.z);
+            look = Mth.clamp(Mth.wrapDegrees((float) Math.toDegrees(wanted - facing)) * Mth.DEG_TO_RAD, -0.8F, 0.8F);
+            double level = Math.atan2(ahead.y, ahead.horizontalDistance());
+            lookUp = Mth.clamp((float) (Math.atan2(to.y, to.horizontalDistance()) - level), -0.5F, 0.5F);
+            // Only toward someone near enough to matter
+            float near = (float) Mth.clamp(1.0 - (to.length() - 20.0) / 40.0, 0.0, 1.0);
+            look *= near;
+            lookUp *= near;
+        }
+        float yaw = look + Mth.sin(age * 0.045F) * 0.22F;
+        float pitch = lookUp + Mth.sin(this.cycle) * 0.12F + Mth.sin(age * 0.07F + 1.3F) * 0.06F;
+        Vector3f pivot = this.head.pivot;
+        poseStack.translate(pivot.x, pivot.y, pivot.z);
+        // The model is drawn mirrored and upside down, so both turns run the other way round here
+        poseStack.mulPose(Axis.YP.rotation(-yaw));
+        poseStack.mulPose(Axis.XP.rotation(-pitch));
+        poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
+    }
+
     /** Pushes a pose that puts a part's own point of the spine on the line, heading the way the line goes. */
     private void place(ThuyLeiWyrm dragon, double arc, float partialTick, float age, Vec3 origin, QuadPart part,
                        PoseStack poseStack) {
         Vec3 at = dragon.along(arc, partialTick);
         Vec3 ahead = dragon.along(arc - 0.5, partialTick).subtract(dragon.along(arc + 0.5, partialTick));
-        ahead = ahead.lengthSqr() > 1.0E-6 ? ahead.normalize() : dragon.heading();
+        ahead = ahead.lengthSqr() > 1.0E-6 ? ahead.normalize() : dragon.heading(partialTick);
         // The ripple: nothing at the head, widest toward the tail
         double behind = Math.max(0.0, arc + HEAD);
         double wide = 0.75 * Math.min(1.0, behind / 5.0);

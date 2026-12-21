@@ -62,6 +62,8 @@ public class ThuyLeiRegistry {
                     () -> EntityType.Builder.<ThuyLeiWyrm>of(ThuyLeiWyrm::new, MobCategory.MONSTER)
                             .sized(16.0F, 8.0F)
                             .clientTrackingRange(10)
+                            // Sent every tick: the body is strung along where it has been, so gaps show as stutter
+                            .updateInterval(1)
                             .fireImmune()
                             .build("thuy_lei_wyrm"));
 
