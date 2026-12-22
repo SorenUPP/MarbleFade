@@ -282,10 +282,10 @@ public final class PhaseShift {
         ThuyLeiWyrm dragon = ThuyLeiRegistry.THUY_LEI_WYRM.get().create(level);
         if (dragon != null) {
             dragon.moveTo(at.x, at.y, at.z, this.boss.getYRot() + 180.0F, 0.0F);
-            dragon.setFightOrigin(net.minecraft.core.BlockPos.containing(at.x, this.ground, at.z));
+            dragon.setFightOrigin(this.boss.home());
             dragon.getPhaseManager().setPhase(EnderDragonPhase.HOLDING_PATTERN);
             level.addFreshEntity(dragon);
-            dragon.playSound(SoundEvents.ENDER_DRAGON_GROWL, 6.0F, 0.7F);
+            dragon.playSound(ThuyLeiRegistry.WYRM_ROAR.get(), 10.0F, 1.0F);
         }
         this.boss.setNoGravity(false);
         this.boss.discard();

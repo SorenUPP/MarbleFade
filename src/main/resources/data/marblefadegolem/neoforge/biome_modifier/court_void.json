@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "minecraft:the_end",
+  "features": "marblefadegolem:court_void",
+  "step": "top_layer_modification"
+}

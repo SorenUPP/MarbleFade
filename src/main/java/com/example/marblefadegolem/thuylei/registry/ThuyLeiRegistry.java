@@ -2,14 +2,21 @@ package com.example.marblefadegolem.thuylei.registry;
 
 import com.example.marblefadegolem.MarbleFadeGolem;
 import com.example.marblefadegolem.shared.registry.ModRegistries;
+import com.example.marblefadegolem.thuylei.effect.CorruptedEffect;
 import com.example.marblefadegolem.thuylei.effect.CrushedEffect;
+import com.example.marblefadegolem.thuylei.effect.ElectrifiedEffect;
 import com.example.marblefadegolem.thuylei.entity.SkyCombo;
 import com.example.marblefadegolem.thuylei.entity.ThuyLei;
+import com.example.marblefadegolem.thuylei.entity.ThuyLeiBlight;
+import com.example.marblefadegolem.thuylei.entity.ThuyLeiBolt;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiIllusion;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiDragon;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiSnare;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiWyrm;
+import com.example.marblefadegolem.thuylei.item.ThuyLeiTalisman;
+import com.example.marblefadegolem.thuylei.potential.TruePotential;
 import com.example.marblefadegolem.thuylei.world.CourtPlacement;
+import com.example.marblefadegolem.thuylei.world.CourtVoid;
 import com.example.marblefadegolem.thuylei.world.CourtTilePiece;
 import com.example.marblefadegolem.thuylei.world.CrimsonCourt;
 import net.minecraft.resources.ResourceLocation;
@@ -50,6 +57,28 @@ public class ThuyLeiRegistry {
                             .updateInterval(1)
                             .noSave()
                             .build("thuy_lei_illusion"));
+
+    /** One stroke of his red lightning. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ThuyLeiBolt>> THUY_LEI_BOLT =
+            ModRegistries.ENTITY_TYPES.register("thuy_lei_bolt",
+                    () -> EntityType.Builder.<ThuyLeiBolt>of(ThuyLeiBolt::new, MobCategory.MISC)
+                            .sized(0.5F, 0.5F)
+                            .clientTrackingRange(16)
+                            .updateInterval(20)
+                            .noSave()
+                            .fireImmune()
+                            .build("thuy_lei_bolt"));
+
+    /** Half of the arena corrupted by his dragon's breath. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ThuyLeiBlight>> THUY_LEI_BLIGHT =
+            ModRegistries.ENTITY_TYPES.register("thuy_lei_blight",
+                    () -> EntityType.Builder.<ThuyLeiBlight>of(ThuyLeiBlight::new, MobCategory.MISC)
+                            .sized(0.5F, 0.5F)
+                            .clientTrackingRange(16)
+                            .updateInterval(20)
+                            .noSave()
+                            .fireImmune()
+                            .build("thuy_lei_blight"));
 
     /** His dragon shape. */
     public static final DeferredHolder<EntityType<?>, EntityType<ThuyLeiDragon>> THUY_LEI_DRAGON =
@@ -110,17 +139,51 @@ public class ThuyLeiRegistry {
                     ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "effect.crushed"), 2.0,
                     AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 
+    /** His lightning in the body: a shock every two seconds, each one a jolt and a moment stunned. */
+    public static final DeferredHolder<MobEffect, MobEffect> ELECTRIFIED =
+            ModRegistries.EFFECTS.register("electrified", ElectrifiedEffect::new);
+
+    /** Clears the End's island away from under the court. */
+    public static final DeferredHolder<net.minecraft.world.level.levelgen.feature.Feature<?>, CourtVoid> COURT_VOID =
+            ModRegistries.FEATURES.register("court_void",
+                    () -> new CourtVoid(net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration.CODEC));
+
+    /** The roar of his dragon. */
+    public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> WYRM_ROAR =
+            ModRegistries.SOUNDS.register("wyrm_roar", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "wyrm_roar")));
+
+    /** The thunder in its voice as it breathes lightning into the sky. */
+    public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> WYRM_THUNDER =
+            ModRegistries.SOUNDS.register("wyrm_thunder", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "wyrm_thunder")));
+
+    /** Standing on ground his breath has corrupted: slowed, no healing, the screen glitching. */
+    public static final DeferredHolder<MobEffect, MobEffect> CORRUPTED =
+            ModRegistries.EFFECTS.register("corrupted", CorruptedEffect::new);
+
+    /** Left by his dragon when it falls: the shape of a smaller one, for whoever carries it. */
+    public static final DeferredItem<Item> THUY_LEI_TALISMAN = ModRegistries.ITEMS.register("thuy_lei_talisman",
+            () -> new ThuyLeiTalisman(new Item.Properties().stacksTo(1).rarity(net.minecraft.world.item.Rarity.EPIC)
+                    .fireResistant()));
+
     /** Loads this class, so that what it registers is known before the registers are filled. */
     public static void init() {
         NeoForge.EVENT_BUS.addListener(SkyCombo::land);
         NeoForge.EVENT_BUS.addListener(ThuyLeiDragon::keep);
         NeoForge.EVENT_BUS.addListener(ThuyLeiSnare::keep);
+        CorruptedEffect.register();
+        TruePotential.register();
     }
 
     public static void attributes(EntityAttributeCreationEvent event) {
         event.put(THUY_LEI.get(), ThuyLei.createAttributes().build());
         event.put(THUY_LEI_ILLUSION.get(), ThuyLei.createAttributes().build());
         event.put(THUY_LEI_WYRM.get(), ThuyLeiWyrm.createAttributes().build());
+    }
+
+    public static void tools(BuildCreativeModeTabContentsEvent event) {
+        event.accept(THUY_LEI_TALISMAN.get());
     }
 
     public static void spawnEggs(BuildCreativeModeTabContentsEvent event) {

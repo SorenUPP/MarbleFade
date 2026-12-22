@@ -1,11 +1,13 @@
-"""Builds the great dragon that takes Thuy Lei's place in the second phase: a long, armoured, winged serpent in the
-colours of his robe. Black plated hide edged in gold, crimson silk for its wings, frill and ribbons, antlers swept back
-from the skull, long whiskers, a pearl held in one claw.
+"""Builds the great dragon that takes Thuy Lei's place in the second phase: a long, armoured, wingless serpent in the
+colours of his robe. Black plated hide edged in gold, crimson silk for its frill, fins and ribbons, antlers and a crown
+of spikes swept back from a snarling skull, long whiskers, a pearl held in one claw, and a heavy armoured tail ending in
+a spiked club and a fan of silk.
 Run from the project folder:
     python tools/thuylei/make_thuy_lei_wyrm.py
 
 Writes models/thuylei/thuy_lei_wyrm.bbmodel, laid out in a gliding pose facing north (-z), one group per part that
-will move on its own (head, jaw, eyes, each wing, each leg, the ribbons, the body in segments).
+will move on its own (head, jaw, eyes, each leg, the ribbons, the body in segments), and beside each a <part>_glow group
+of what on it glows; then converts it for the game with tools/shared/convert_bbmodel.py.
 """
 import math
 import sys
@@ -17,7 +19,7 @@ from make_thuy_lei import PARTS, JOINTS, bone
 
 base.SHEET = 2048
 STEP = 10.0
-SEGMENTS = 38
+SEGMENTS = 54
 TAIL = SEGMENTS * STEP
 # Laid out dead straight, for the game to bend along the dragon's flight; False gives a curved pose to look at
 STRAIGHT = '--curved' not in sys.argv
@@ -40,7 +42,12 @@ base.PALETTE.update({
     "spark": [(255, 196, 90), (255, 220, 140)],
     "slit": [(6, 4, 5)],
     "mouth": [(60, 8, 14), (74, 10, 18)],
+    # what glows: drawn again full bright, in a layer of its own
+    "glow": [(255, 34, 44), (255, 58, 52), (240, 24, 40)],
+    "glow_hot": [(255, 150, 96), (255, 186, 124), (255, 210, 150)],
 })
+# Shapes of these materials go into a <part>_glow group of their own, drawn full bright over the rest
+GLOWING = ("glow", "glow_hot")
 
 
 def add(a, b):
@@ -106,7 +113,8 @@ def radius(s):
     """Half the thickness of the body: slim at the neck, deepest at the chest, tapering to a point."""
     if s < 90:
         return 1.25 * (5.0 + 5.5 * math.sin(math.pi * 0.5 * min(1.0, s / 70.0)))
-    return max(1.2, 13.0 - 11.5 * ((s - 90) / (TAIL - 90)) ** 0.85)
+    # Full and heavy most of the way back, thinning only toward the club at the end
+    return max(2.8, 13.0 - 10.2 * ((s - 90) / (TAIL - 90)) ** 1.25)
 
 
 def segment(i):
@@ -152,6 +160,9 @@ def segment(i):
     f.put(name, "silk", (0, r * 0.95 + tall * 0.2, 3.0), (0, r * 0.95 + tall * 0.2, 7.2), 0.4, tall * 0.55)
     f.put(name, "silk_lit", (0, r * 0.95 + tall * 0.08, 3.0), (0, r * 0.95 + tall * 0.08, 7.2), 0.5, tall * 0.2)
     detail(f, name, i, r, h, back)
+    glow(f, name, i, r, h, back)
+    if i >= 12:
+        tail_detail(f, name, i, r, h, back)
     if i % 4 == 0:
         # a gold ring round the body
         f.put(name, "gold", (0, 0, -h), (0, 0, -h + 1.0), r * 2.0, r * 1.84)
@@ -191,6 +202,55 @@ def detail(f, name, i, r, h, back):
                   r * 0.3)
             f.put(name, "gold_dark", (side * r * 0.6, -r * 0.98, z), (side * r * 0.6, -r * 0.98, z + 0.5), r * 0.5,
                   0.4)
+
+
+def glow(f, name, i, r, h, back):
+    """Crimson light from inside it: a line of it down the spine under the ridge, seams of it along the flanks
+    between the plates, runes on every other segment, the tip of each ridge blade white hot, and the belly seams."""
+    f.put(name, "glow", (0, back + r * 0.36, -h), (0, back + r * 0.36, h), 0.9, 0.4)
+    tall = 3.2 + r * 0.85
+    f.put(name, "glow_hot", (0, r * 0.95 + tall + 0.9, 2.6), (0, r * 0.95 + tall + 1.6, 3.2), 0.8, 0.8)
+    for side in (-1, 1):
+        f.put(name, "glow", (side * r * 1.05, r * 0.12, -h), (side * r * 1.05, r * 0.12, h), 0.4, 0.45)
+        f.put(name, "glow", (side * r * 1.0, -r * 0.3, -h), (side * r * 1.0, -r * 0.3, h), 0.4, 0.3)
+        if i % 2 == 0:
+            # a rune: a short bar crossed by another
+            f.put(name, "glow_hot", (side * r * 1.07, r * 0.48, -1.2), (side * r * 1.07, r * 0.48, 1.2), 0.4, 0.5)
+            f.put(name, "glow", (side * r * 1.07, r * 0.3, 0.0), (side * r * 1.07, r * 0.66, 0.0), 0.4, 0.5)
+    f.put(name, "glow", (0, -r * 1.06, h - 1.0), (0, -r * 1.06, h - 0.5), r * 1.0, 0.3)
+
+
+def tail_detail(f, name, i, r, h, back):
+    """The back half: spikes off the flanks, a keel of blades under it webbed with silk, a second row of blades along
+    the back, extra bands of armour and a silk fin running down each side."""
+    for side in (-1, 1):
+        if i % 2 == 0:
+            root = (side * r * 0.9, r * 0.25, -1.5)
+            tip = (side * (r + 2.6 + r * 0.45), r * 0.55, 4.0)
+            f.put(name, "horn", root, tip, 1.5, 1.5)
+            f.put(name, "glow_hot", tip, (tip[0] + side * 0.8, tip[1] + 0.2, tip[2] + 1.8), 0.9, 0.9)
+            f.put(name, "gold", root, (root[0] + side * 0.8, root[1], root[2] + 0.8), 2.2, 2.2)
+        else:
+            f.put(name, "horn", (side * r * 0.85, -r * 0.35, -1.0), (side * (r + 1.6 + r * 0.25), -r * 0.5, 3.0), 1.1,
+                  1.1)
+        # a twin row of blades down the back, either side of the ridge
+        f.put(name, "horn", (side * r * 0.42, back + r * 0.3, -1.5), (side * r * 0.55, back + r * 0.3 + 2.0 + r * 0.35, 2.5),
+              0.9, 0.9)
+        f.put(name, "gold", (side * r * 0.55, back + r * 0.3 + 1.6 + r * 0.35, 2.0),
+              (side * r * 0.57, back + r * 0.3 + 2.4 + r * 0.35, 2.8), 1.0, 1.0)
+        # the side fin, a strip of silk along the flank
+        f.put(name, "silk_dark" if i % 2 else "silk", (side * (r * 1.02 + 0.6), -r * 0.25, -h),
+              (side * (r * 1.02 + 0.6), -r * 0.25, h), 0.5, r * 0.35)
+        f.put(name, "gold_dark", (side * (r * 1.02 + 0.8), -r * 0.25 - r * 0.18, -h),
+              (side * (r * 1.02 + 0.8), -r * 0.25 - r * 0.18, h), 0.5, 0.5)
+    # the keel: a blade under every segment with silk stretched between
+    deep = 2.0 + r * 0.45
+    f.put(name, "horn", (0, -r * 1.05, -2.5), (0, -r * 1.05 - deep, 2.5), 1.1, 1.1)
+    f.put(name, "silk", (0, -r * 1.05 - deep * 0.3, 2.5), (0, -r * 1.05 - deep * 0.3, 7.0), 0.4, deep * 0.6)
+    f.put(name, "gold", (0, -r * 1.05 - deep + 0.4, 2.0), (0, -r * 1.05 - deep - 0.8, 2.8), 1.2, 1.2)
+    if i % 2 == 0:
+        f.put(name, "gold_dark", (0, 0, h - 1.2), (0, 0, h - 0.3), r * 2.02, r * 1.86)
+        f.put(name, "hide_lit", (0, r * 0.2, h - 3.0), (0, r * 0.2, h - 1.2), r * 2.0, r * 1.5)
 
 
 def chest():
@@ -534,12 +594,17 @@ def head():
     for k in range(5):
         p("silk", (0, 6.0, 6.0 + k * 5.0), (0, 11.0 + k * 0.8, 10.0 + k * 5.0), 1.0, 3.2)
         p("gold", (0, 6.5, 6.0 + k * 5.0), (0, 11.5 + k * 0.8, 10.0 + k * 5.0), 0.4, 0.4)
+    menace(f, p, HS)
     # the pearl on the brow, and the eyes in their sockets
     base.block("head", "gold", f.at(0, 7.4, -9.0), (4.4 * HS, 4.4 * HS, 2.0 * HS), (0, 0, 45))
     base.block("eyes", "eye", f.at(0, 7.4, -9.7), (2.4 * HS, 2.4 * HS, 1.4 * HS), (0, 0, 45))
     for side in (-1, 1):
-        base.block("eyes", "eye", f.at(side * 6.0, 3.4, -11.6), (3.2 * HS, 1.8 * HS, 1.4 * HS), (0, 0, side * 18))
-        base.block("eyes", "spark", f.at(side * 5.4, 3.4, -12.4), (1.4 * HS, 0.9 * HS, 0.4 * HS), (0, 0, side * 18))
+        # narrow and slanted hard down toward the snout, under the brow
+        base.block("eyes", "eye", f.at(side * 6.0, 3.6, -11.6), (3.8 * HS, 1.3 * HS, 1.4 * HS), (0, 0, side * 30))
+        base.block("eyes", "spark", f.at(side * 5.6, 3.6, -12.4), (1.6 * HS, 0.6 * HS, 0.4 * HS), (0, 0, side * 30))
+    # the glow of its throat, seen between the teeth
+    for z in (-10.0, -18.0, -26.0):
+        base.block("eyes", "eye", f.at(0, -2.6, z), (4.0 * HS, 0.6 * HS, 6.0 * HS), (0, 0, 0))
     # the jaw, with a tongue and a double row of teeth, and a beard of silk blades
     j = lambda m, a, b, w, d, over=0.3: f.put("jaw", m, a, b, w * HS, d * HS, over)  # noqa: E731
     j("hide", (0, -5.6, -2.0), (0, -6.0, -22.0), 11.0, 3.4)
@@ -567,21 +632,123 @@ def head():
         j("gold", (x * 1.6, -8.0 - drop, -34.0 + far), (x * 1.6, -9.5 - drop, -34.0 + far), 1.8, 1.8)
 
 
+def menace(f, p, HS):
+    """What makes the head frightening: a heavy brow slanted down in a scowl, sabre fangs and tusks, teeth all along
+    the lips with the gums bared, a crown of spikes fanned back over the skull, spikes off the cheeks, the chin and the
+    ridge of the snout."""
+    for side in (-1, 1):
+        # the scowl: a thick ridge low at the snout, rising to the outer corner, overhanging the eye
+        p("hide_dark", (side * 2.6, 7.6, -15.0), (side * 9.6, 10.2, -6.0), 3.6, 3.2)
+        p("hide_lit", (side * 2.8, 9.2, -14.6), (side * 9.8, 11.8, -5.6), 2.4, 1.2)
+        p("gold", (side * 2.8, 6.4, -15.4), (side * 9.8, 9.0, -6.4), 0.8, 0.8)
+        # sabre fangs from the upper jaw, and the gums bared above the teeth
+        p("tooth", (side * 3.8, -3.4, -36.5), (side * 4.2, -13.0, -35.0), 1.8, 1.8)
+        p("tooth", (side * 4.8, -3.4, -27.0), (side * 5.2, -9.0, -26.0), 1.3, 1.3)
+        p("mouth", (side * 4.6, -2.8, -40.0), (side * 5.6, -2.8, -10.0), 1.2, 1.6)
+        for k in range(12):
+            z = -39.0 + k * 2.4
+            x = side * (3.6 + min(k, 8) * 0.18)
+            p("tooth", (x, -3.6, z), (x, -3.6 - (2.6 if k % 2 else 1.6), z + 0.3), 0.8, 0.8)
+        # a crown of spikes fanned back over the skull, longest in the middle
+        for k in range(5):
+            root = (side * (2.6 + k * 1.3), 8.0 - k * 0.6, 1.0 + k * 2.2)
+            tip = (side * (5.0 + k * 3.2), 13.0 + (2 - abs(k - 2)) * 2.4, 12.0 + k * 4.0)
+            p("horn", root, tip, 1.9 - k * 0.15, 1.9 - k * 0.15)
+            p("glow_hot", tip, add(tip, (side * 0.6, 1.2, 2.6)), 0.9, 0.9)
+            p("gold", root, add(root, (0, 0.2, 1.0)), 2.6, 2.6)
+        # spikes off the cheeks, fanned out and back
+        for y, out, back in ((-1.0, 19.0, 6.0), (-4.0, 17.0, 9.0), (-7.0, 13.0, 11.0)):
+            p("horn", (side * 9.0, y, -3.0), (side * out, y - 3.0, back), 1.5, 1.5)
+            p("tooth", (side * out, y - 3.0, back), (side * (out + 1.2), y - 3.6, back + 2.0), 0.8, 0.8)
+    for side in (-1, 1):
+        # glowing nostrils, and veins of light running back from the eyes over the skull
+        p("glow", (side * 3.4, 0.4, -42.4), (side * 3.4, 0.4, -42.9), 1.4, 1.2)
+        p("glow", (side * 7.6, 5.0, -10.0), (side * 6.0, 8.6, 2.0), 0.5, 0.5)
+        p("glow", (side * 8.8, 2.2, -9.0), (side * 9.6, 0.6, 3.0), 0.5, 0.5)
+        p("glow", (side * 5.6, 4.4, -16.0), (side * 3.0, 5.4, -30.0), 0.4, 0.4)
+    # spikes up the ridge of the snout, raking back
+    for z in (-34.0, -29.0, -24.0, -19.0, -14.0):
+        p("horn", (0, 5.6, z), (0, 9.0 + (z + 34.0) * 0.06, z + 3.0), 1.4, 1.4)
+        p("tooth", (0, 9.0 + (z + 34.0) * 0.06, z + 3.0), (0, 9.8 + (z + 34.0) * 0.06, z + 4.2), 0.8, 0.8)
+    # tusks up from the lower jaw and spikes down from the chin
+    j = lambda m, a, b, w, d, over=0.3: f.put("jaw", m, a, b, w * HS, d * HS, over)  # noqa: E731
+    for side in (-1, 1):
+        j("tooth", (side * 3.2, -4.6, -34.5), (side * 3.8, 2.6, -36.0), 1.5, 1.5)
+        j("mouth", (side * 4.0, -4.4, -36.0), (side * 4.6, -4.4, -6.0), 1.0, 1.4)
+        for k in range(10):
+            z = -33.0 + k * 2.6
+            j("tooth", (side * 3.4, -4.4, z), (side * 3.4, -4.4 + (1.8 if k % 2 else 1.2), z + 0.3), 0.7, 0.7)
+        for z in (-30.0, -22.0, -14.0):
+            j("horn", (side * 3.6, -8.6, z), (side * 5.6, -13.0, z + 4.0), 1.3, 1.3)
+    j("horn", (0, -8.8, -34.0), (0, -14.0, -30.0), 1.8, 1.8)
+
+
 def tail_end():
-    """A fan of silk blades like the ends of his sash, with a black spade at the heart of it."""
+    """A great tuft of crimson silk at the end, solid like a flame: a fin flaring out from the tail like a torch, taller
+    above than below and lying flat across as well, so that it is full from every side, layered dark at the heart to
+    bright at the rim, and breaking at the back into three broad tongues curling up, back and down. A band of gold
+    armour where it grows from the tail."""
     name = f"seg{SEGMENTS - 1}"
-    f = Frame(TAIL - 2.0)
-    for angle, length in ((-70, 34.0), (-35, 52.0), (0, 62.0), (35, 52.0), (70, 34.0)):
-        a = math.radians(angle)
-        tip = f.at(math.sin(a) * length * 0.7, math.cos(a) * 3.0 - 4.0, 8.0 + math.cos(a) * length)
-        mid = f.at(math.sin(a) * length * 0.33, 0.0, 4.0 + math.cos(a) * length * 0.4)
-        bone(name, "silk", f.at(0, 0, 2.0), mid, 3.6, 0.6, 0.0, face=f.u)
-        bone(name, "silk_lit", mid, tip, 3.0, 0.5, 0.0, face=f.u)
-        bone(name, "gold", f.at(0, 0, 2.0), tip, 0.8, 0.8, 0.0, face=f.u)
-        bone(name, "gold", tip, add(tip, mul(f.t, 4.0)), 3.2, 1.0, 0.0, face=f.u)
-        bone(name, "silk_dark", tip, add(tip, add(mul(f.t, 4.0), (0.0, -9.0, 0.0))), 1.2, 0.6, 0.0, face=f.u)
-    bone(name, "horn", f.at(0, 0, 0), f.at(0, 0, 26.0), 4.2, 1.6, 0.0, face=f.u)
-    bone(name, "gold", f.at(0, 0, 4.0), f.at(0, 0, 8.0), 4.8, 2.0, 0.0, face=f.u)
+    f = Frame(TAIL - 4.0)
+    side = f.r
+
+    def plate(material, a, b, thick, deep):
+        bone(name, material, f.at(*a), f.at(*b), thick, deep, 0.0, face=side)
+
+    # where it grows from the tail
+    f.put(name, "gold", (0, 0, -1.0), (0, 0, 1.0), 7.4, 7.4)
+    f.put(name, "hide_lit", (0, 0, 1.0), (0, 0, 6.0), 6.4, 6.4)
+    f.put(name, "gold_dark", (0, 0, 6.0), (0, 0, 7.0), 6.8, 6.8)
+    length = 46.0
+    rows = 23
+    for k in range(rows):
+        z0 = 2.0 + k * length / rows
+        z1 = z0 + length / rows + 0.6
+        t = k / (rows - 1)
+        # the outline: flaring out from the tail like a torch, taller above than below
+        high = 3.5 + 17.0 * t ** 0.8
+        low = 3.0 + 11.0 * t ** 0.9
+        wide = 3.0 + 11.0 * t ** 0.8
+        layers(z0, z1, high, low, wide)
+        if k % 3 == 0:
+            for v in (0.35, 0.7):
+                plate("glow", (0, high * v, z0), (0, high * v + 0.8, z0), 2.6, z1 - z0)
+                plate("glow", (0, -low * v - 0.8, z0), (0, -low * v, z0), 2.6, z1 - z0)
+    # and at the back it breaks into three broad tongues of flame, each filled to its tip, curling up, back and down
+    base_z = 2.0 + length
+    for top, bottom, rise, reach in ((20.5, 7.0, 16.0, 34.0), (8.0, -5.0, 3.0, 40.0), (-4.0, -14.0, -11.0, 28.0)):
+        steps = 14
+        for k in range(steps):
+            u = k / steps
+            z0 = base_z + reach * u
+            z1 = z0 + reach / steps + 0.6
+            # drawn in toward the tip, which bends as it goes
+            shrink = (1.0 - u) ** 0.9
+            bend = rise * u * u
+            centre = (top + bottom) / 2.0 + bend
+            half = (top - bottom) / 2.0 * shrink
+            span_wide = 9.0 * shrink
+            layers(z0, z1, centre + half, -(centre - half), span_wide)
+            # a glowing vein down the middle of each tongue, white hot at the tip
+            plate("glow_hot" if k > steps - 4 else "glow", (0, centre - 0.5, z0), (0, centre + 0.5, z0), 2.7,
+                  z1 - z0)
+
+
+def layers(z0, z1, high, low, wide):
+    """One slice of the tail's flame: layered from the dark heart to the bright rim, standing and lying flat, with a
+    gold edge above and below."""
+    name = f"seg{SEGMENTS - 1}"
+    f = Frame(TAIL - 4.0)
+    mid = (high + low) / 2.0
+    centre = (high - low) / 2.0
+    for share, material, thick in ((1.0, "silk_dark", 1.6), (0.82, "silk", 2.0), (0.55, "silk_lit", 2.3)):
+        bone(name, material, f.at(0, centre - mid * share, z0), f.at(0, centre + mid * share, z0), thick, z1 - z0, 0.0,
+             face=f.r)
+        if wide > 0.5:
+            bone(name, material, f.at(-wide * share, centre, z0), f.at(wide * share, centre, z0), z1 - z0, thick * 0.7,
+                 0.0, face=f.u)
+    bone(name, "gold", f.at(0, high - 0.4, z0), f.at(0, high + 0.5, z0), 1.0, z1 - z0, 0.0, face=f.r)
+    bone(name, "gold_dark", f.at(0, -low - 0.4, z0), f.at(0, -low + 0.4, z0), 1.0, z1 - z0, 0.0, face=f.r)
 
 
 def main():
@@ -597,11 +764,25 @@ def main():
         f, ankle = leg(name, side, s, forward)
         if name == "right_arm":
             pearl(f, ankle)
-    wing(1)
-    wing(-1)
     ribbons(1)
     ribbons(-1)
+    split_glow()
     base.write("thuy_lei_wyrm")
+    if STRAIGHT:
+        # Only the straight model goes to the game; the curved one is only to look at
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
+        import convert_bbmodel
+        convert_bbmodel.main(str(base.ROOT / "models/thuylei/thuy_lei_wyrm.bbmodel"), "thuy_lei_wyrm")
+
+
+def split_glow():
+    """Moves everything that glows into a <part>_glow group beside its part, turning on the same joint."""
+    for part in list(PARTS):
+        lit = [shape for shape in PARTS[part] if shape["material"] in GLOWING]
+        if lit:
+            PARTS[part] = [shape for shape in PARTS[part] if shape["material"] not in GLOWING]
+            PARTS[part + "_glow"] = lit
+            JOINTS[part + "_glow"] = JOINTS[part]
 
 
 if __name__ == "__main__":

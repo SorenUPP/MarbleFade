@@ -4,12 +4,26 @@ import com.example.marblefadegolem.shared.client.SlamShake;
 import com.example.marblefadegolem.thuylei.entity.ThuyLei;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiDragon;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiSnare;
+import com.example.marblefadegolem.thuylei.entity.ThuyLeiWyrm;
+import com.example.marblefadegolem.thuylei.effect.ElectrifiedEffect;
+import com.example.marblefadegolem.thuylei.registry.ThuyLeiRegistry;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /** How hard his heel shakes the camera as it comes down. */
 public class ThuyLeiShake {
     public static float strength(Entity entity, Vec3 camera, float partialTick) {
+        if (entity instanceof ThuyLeiWyrm wyrm) {
+            return wyrm.shake(camera, partialTick);
+        }
+        // Their own camera jolts with every shock of his lightning in them
+        if (entity == net.minecraft.client.Minecraft.getInstance().player && entity instanceof LivingEntity living) {
+            var shock = living.getEffect(ThuyLeiRegistry.ELECTRIFIED);
+            if (shock != null && ElectrifiedEffect.shocking(shock.getDuration())) {
+                return 0.9F;
+            }
+        }
         if (entity instanceof ThuyLei boss) {
             // His lasers shake hardest of all, measured from where they strike
             float blast = boss.blastTicks(partialTick);

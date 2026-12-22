@@ -39,9 +39,11 @@ public class MarbleFadeGolem {
         ModRegistries.ARMOR_MATERIALS.register(modEventBus);
         AirStrike.register(modEventBus);
         Reaction.register(modEventBus);
+        com.example.marblefadegolem.thuylei.potential.TruePotential.payloads(modEventBus);
         ModRegistries.STRUCTURES.register(modEventBus);
         ModRegistries.STRUCTURE_PIECES.register(modEventBus);
         ModRegistries.STRUCTURE_PLACEMENTS.register(modEventBus);
+        ModRegistries.FEATURES.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(BossLimit::onJoin);
         ArenaProtection.register();
         CourtEnd.register();
@@ -59,6 +61,7 @@ public class MarbleFadeGolem {
             } else if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
                 RodoviaRegistry.tools(event);
                 GlacierRegistry.tools(event);
+                ThuyLeiRegistry.tools(event);
             } else if (event.getTabKey() == CreativeModeTabs.COMBAT) {
                 RodoviaRegistry.weapons(event);
                 GlacierRegistry.armour(event);

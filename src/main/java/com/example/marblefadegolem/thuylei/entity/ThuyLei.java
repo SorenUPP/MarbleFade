@@ -128,6 +128,8 @@ public class ThuyLei extends Monster {
     /** Marks his boss bar, so that the client draws its own. */
     public static final String BAR = "marblefadegolem:thuy_lei";
 
+    @Nullable
+    private net.minecraft.core.BlockPos home;
     private final ServerBossEvent bossEvent = new ServerBossEvent(
             this.getDisplayName(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
 
@@ -405,6 +407,7 @@ public class ThuyLei extends Monster {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        this.home();
         this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
         this.updateHaste();
     }
@@ -435,9 +438,26 @@ public class ThuyLei extends Monster {
         this.bossEvent.setName(this.getDisplayName());
     }
 
+    /** The middle of his arena: wherever he first stood, which the dragon he becomes comes back down to. */
+    public net.minecraft.core.BlockPos home() {
+        if (this.home == null) {
+            this.home = this.blockPosition();
+        }
+        return this.home;
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putLong("Home", this.home().asLong());
+    }
+
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        if (tag.contains("Home")) {
+            this.home = net.minecraft.core.BlockPos.of(tag.getLong("Home"));
+        }
         // A save made while he was the dragon would leave him hanging
         this.setNoGravity(false);
         this.bossEvent.setName(this.getDisplayName());

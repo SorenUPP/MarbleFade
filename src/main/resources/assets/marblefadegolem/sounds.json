@@ -1,6 +1,20 @@
 {
   "seraph_laugh": {
     "subtitle": "subtitles.marblefadegolem.seraph_laugh",
-    "sounds": ["marblefadegolem:rodovia/seraph_laugh"]
+    "sounds": [
+      "marblefadegolem:rodovia/seraph_laugh"
+    ]
+  },
+  "wyrm_roar": {
+    "subtitle": "subtitles.marblefadegolem.wyrm_roar",
+    "sounds": [
+      "marblefadegolem:thuylei/wyrm_roar"
+    ]
+  },
+  "wyrm_thunder": {
+    "subtitle": "subtitles.marblefadegolem.wyrm_thunder",
+    "sounds": [
+      "marblefadegolem:thuylei/wyrm_thunder"
+    ]
   }
 }

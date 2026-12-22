@@ -35,6 +35,8 @@ public class ModRegistries {
             DeferredRegister.create(Registries.STRUCTURE_PIECE, MarbleFadeGolem.MODID);
     public static final DeferredRegister<StructurePlacementType<?>> STRUCTURE_PLACEMENTS =
             DeferredRegister.create(Registries.STRUCTURE_PLACEMENT, MarbleFadeGolem.MODID);
+    public static final DeferredRegister<net.minecraft.world.level.levelgen.feature.Feature<?>> FEATURES =
+            DeferredRegister.create(Registries.FEATURE, MarbleFadeGolem.MODID);
     public static final DeferredRegister<ArmorMaterial> ARMOR_MATERIALS =
             DeferredRegister.create(Registries.ARMOR_MATERIAL, MarbleFadeGolem.MODID);
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MarbleFadeGolem.MODID);
