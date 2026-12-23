@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    { "item": "minecraft:bow" },
+    { "item": "minecraft:cobweb" },
+    { "item": "minecraft:cobweb" },
+    { "item": "minecraft:netherite_ingot" },
+    { "item": "minecraft:brush" }
+  ],
+  "result": { "id": "marblefadegolem:bow_of_milicia", "count": 1 }
+}

@@ -444,12 +444,18 @@ def wing(side):
     return name
 
 
+RIBBON_LINKS = 7
+WHISKER_LINKS = 6
+
+
 def ribbons(side):
-    """Two long silk streamers off each shoulder, trailing back in slow curves, edged in gold and forked at the end."""
-    name = "right_ribbon" if side == 1 else "left_ribbon"
+    """Two long silk streamers off each shoulder, trailing back in slow curves, edged in gold and forked at the end.
+    Each is cut into a chain of links of its own, every link jointed on the streamer where the one before it ends, so
+    waves can roll down them without pulling them apart."""
+    prefix = "right_ribbon" if side == 1 else "left_ribbon"
     f = Frame(66.0)
     r = radius(66.0)
-    new(name, f.at(side * r * 0.6, r * 0.5, 0.0))
+    lanes = []
     for lane, (height, wide, length) in enumerate(((r * 0.45, 7.0, 190.0), (-r * 0.1, 5.0, 150.0))):
         points = []
         for k in range(15):
@@ -458,7 +464,13 @@ def ribbons(side):
             x = side * (r * 0.9 + 3.0 + 9.0 * math.sin(t * 5.0 + lane) * t + 12.0 * t)
             y = height - 10.0 * t + 6.0 * math.sin(t * 4.0 + lane * 1.7)
             points.append(f.at(x, y, z))
+        lanes.append((wide, points))
+    per = 14 // RIBBON_LINKS
+    for lane, (wide, points) in enumerate(lanes):
+        for j in range(RIBBON_LINKS):
+            new(f"{prefix}{lane}_{j}", points[j * per])
         for k, (a, b) in enumerate(zip(points, points[1:])):
+            name = f"{prefix}{lane}_{min(RIBBON_LINKS - 1, k // per)}"
             t = k / 14
             size = wide * (1.0 - 0.5 * t)
             bone(name, "silk" if k % 2 == 0 else "silk_lit", a, b, size, 0.5, 0.4, face=f.u)
@@ -469,6 +481,7 @@ def ribbons(side):
             if k % 3 == 1:
                 bone(name, "gold_lit", between3(a, b, 0.3), between3(a, b, 0.55), size * 0.4, 1.0, 0.0, face=f.u)
         end = points[-1]
+        name = f"{prefix}{lane}_{RIBBON_LINKS - 1}"
         for fork in (-1, 1):
             bone(name, "silk_lit", end, add(add(end, mul(f.t, 12.0)), add(mul(f.r, fork * 4.0), mul(f.u, -3.0))),
                  2.6, 0.5, 0.0, face=f.u)
@@ -543,10 +556,14 @@ def head():
         whisker = [(side * 4.0, -1.0, -40.0), (side * 11.0, 0.5, -42.0), (side * 19.0, 2.0, -36.0),
                    (side * 25.0, 1.0, -24.0), (side * 28.0, 4.0, -10.0), (side * 31.0, 9.0, 4.0),
                    (side * 33.0, 14.0, 18.0)]
+        # each span its own link, jointed at the bend before it, so the whiskers can curl and stream
+        prefix = "right_whisker" if side == 1 else "left_whisker"
         for k, (a, b) in enumerate(zip(whisker, whisker[1:])):
+            name = f"{prefix}{k}"
+            new(name, f.at(*a))
             wide = 1.5 - k * 0.18
-            p("gold" if k % 2 == 0 else "gold_dark", a, b, wide, wide)
-            p("gold_lit", b, add(b, (0.0, 0.0, 0.4)), wide + 1.0, wide + 1.0)
+            f.put(name, "gold" if k % 2 == 0 else "gold_dark", a, b, wide * HS, wide * HS)
+            f.put(name, "gold_lit", b, add(b, (0.0, 0.0, 0.4)), (wide + 1.0) * HS, (wide + 1.0) * HS)
     # more on the skull: ridges across the crown, studs along the brow, rings round the eyes, a horn on the nose,
     # spurs from the cheek and a flowing mane down the neck
     for z in (-1.0, 1.5, 4.0):

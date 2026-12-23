@@ -34,6 +34,7 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -50,7 +51,7 @@ import java.util.List;
 public class ThuyLeiWyrm extends EnderDragon {
     private final ServerBossEvent bossEvent = new ServerBossEvent(
             this.getDisplayName(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
-    /** Client side: the line its body is strung along, and how it feels its flight. */
+    /** The line its body is strung along, and how it feels its flight. */
     private final SerpentTrail trail = new SerpentTrail();
     /** How far out and how high above the ground it circles, and how far round ahead it aims, in radians. */
     private static final double RADIUS = 36.0;
@@ -157,8 +158,79 @@ public class ThuyLeiWyrm extends EnderDragon {
     private static final double BODY = 85.0;
     private static final DustParticleOptions EMBER = new DustParticleOptions(new Vector3f(1.0F, 0.12F, 0.1F), 1.3F);
 
+    /**
+     * What can be struck of it, strung along its body from its jaws to the end of its tail, every few blocks: the
+     * Ender Dragon's own parts are laid out for its shape, not this one's.
+     */
+    private static final double PART_GAP = 3.5;
+    private static final double PART_FROM = -HEAD - 7.0;
+    private static final double TAIL_END = 83.0;
+    private final EnderDragonPart[] parts;
+    private final double[] partArcs;
+
     public ThuyLeiWyrm(EntityType<? extends EnderDragon> type, Level level) {
         super(type, level);
+        int count = (int) Math.ceil((TAIL_END - PART_FROM) / PART_GAP) + 1;
+        this.parts = new EnderDragonPart[count];
+        this.partArcs = new double[count];
+        for (int i = 0; i < count; i++) {
+            double arc = Math.min(TAIL_END, PART_FROM + i * PART_GAP);
+            // As thick as the body is there: the head, the broad chest, tapering down the tail
+            float size = arc < -HEAD ? 4.0F
+                    : (float) Mth.lerp(Math.pow(Mth.clamp((arc + HEAD) / (TAIL_END + HEAD), 0.0, 1.0), 1.2), 5.0, 1.6);
+            this.partArcs[i] = arc;
+            this.parts[i] = new EnderDragonPart(this, arc < -HEAD ? "head" : "body", size, size);
+        }
+        // Room among the ids for all of its parts, which take those just after its own
+        this.setId(ENTITY_COUNTER.getAndAdd(count + 1) + 1);
+    }
+
+    @Override
+    public void setId(int id) {
+        super.setId(id);
+        // Called by the Ender Dragon before its parts are made
+        if (this.parts != null) {
+            for (int i = 0; i < this.parts.length; i++) {
+                this.parts[i].setId(id + i + 1);
+            }
+        }
+    }
+
+    @Override
+    public net.neoforged.neoforge.entity.PartEntity<?>[] getParts() {
+        return this.parts;
+    }
+
+    /** Struck anywhere along it, the blow counts in full, as one to the head of the Ender Dragon does. */
+    @Override
+    public boolean hurt(EnderDragonPart part, net.minecraft.world.damagesource.DamageSource source, float damage) {
+        return super.hurt(this.head, source, damage);
+    }
+
+    /** Puts each of its parts on its body where it is now, lifted with its chest when it sits up. */
+    private void placeParts() {
+        float sit = this.level().isClientSide ? this.seated
+                : this.move == SKY && this.moveTicks < SKY_TIME - 4 ? Math.min(1.0F, this.moveTicks / 12.0F) : 0.0F;
+        Vec3 here = this.position();
+        for (int i = 0; i < this.parts.length; i++) {
+            EnderDragonPart part = this.parts[i];
+            double arc = this.partArcs[i];
+            Vec3 at = this.trail.along(here, arc, 1.0F);
+            if (sit > 0.0F) {
+                double rest = Mth.clamp(1.0 - Math.max(0.0, arc + HEAD) / 16.0, 0.0, 1.0);
+                at = at.add(0.0, sit * SIT_RISE * rest * rest * (3.0 - 2.0 * rest), 0.0);
+            }
+            double x = part.getX();
+            double y = part.getY();
+            double z = part.getZ();
+            part.setPos(at.x, at.y - part.getBbHeight() * 0.5, at.z);
+            part.xo = x;
+            part.yo = y;
+            part.zo = z;
+            part.xOld = x;
+            part.yOld = y;
+            part.zOld = z;
+        }
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -188,8 +260,10 @@ public class ThuyLeiWyrm extends EnderDragon {
             this.landTicks = Math.min(this.landTicks + 1, 1000);
             this.ease();
             this.embers();
-            this.trail.push(this.position(), this.flare, null);
         }
+        // Both sides keep the line of its body: the client to draw it, the server for what can be struck of it
+        this.trail.push(this.position(), this.flare, null);
+        this.placeParts();
     }
 
     /**

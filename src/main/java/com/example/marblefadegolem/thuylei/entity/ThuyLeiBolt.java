@@ -120,22 +120,36 @@ public class ThuyLeiBolt extends Entity {
         // His own never strike him or his dragon; one thrown by a player in the dragon's shape strikes anything but
         // another player
         boolean thrown = this.owner instanceof net.minecraft.world.entity.player.Player;
+        var source = this.owner instanceof LivingEntity living
+                ? level.damageSources().indirectMagic(this, living) : level.damageSources().magic();
+        // A dragon is struck wherever its body is, through any of its parts the bolt passes, once
+        java.util.Set<EnderDragon> struck = new java.util.HashSet<>();
+        if (thrown) {
+            for (var part : level.getEntitiesOfClass(net.minecraft.world.entity.boss.EnderDragonPart.class, box)) {
+                Vec3 at = part.position().add(0.0, part.getBbHeight() * 0.5, 0.0);
+                if (part.parentMob.isAlive() && distanceToSegment(at, from, end) <= REACH + part.getBbWidth() * 0.5) {
+                    struck.add(part.parentMob);
+                }
+            }
+            for (EnderDragon dragon : struck) {
+                // A stream of them: each counts, not lost in the moment after the last
+                dragon.invulnerableTime = 0;
+                // Struck as a blow to its head, or most of it would be lost on its hide
+                dragon.hurt(dragon.head, source, this.damage);
+            }
+        }
         for (LivingEntity victim : level.getEntitiesOfClass(LivingEntity.class, box, LivingEntity::isAlive)) {
-            if (victim == this.owner || (thrown ? victim instanceof net.minecraft.world.entity.player.Player
-                    || victim instanceof net.minecraft.world.entity.TamableAnimal tame && tame.isTame()
-                    : victim instanceof EnderDragon || victim instanceof ThuyLei)) {
+            if (victim == this.owner || victim instanceof EnderDragon
+                    || (thrown ? victim instanceof net.minecraft.world.entity.player.Player || victim instanceof net.minecraft.world.entity.TamableAnimal tame && tame.isTame()
+                    : victim instanceof ThuyLei)) {
                 continue;
             }
             Vec3 at = victim.position().add(0.0, victim.getBbHeight() * 0.5, 0.0);
             if (distanceToSegment(at, from, end) > REACH + victim.getBbWidth() * 0.5) {
                 continue;
             }
-            var source = this.owner instanceof LivingEntity living
-                    ? level.damageSources().indirectMagic(this, living) : level.damageSources().magic();
-            if (victim instanceof EnderDragon dragon) {
-                // Struck as a blow to its head, or most of it would be lost on its hide
-                dragon.hurt(dragon.head, source, this.damage);
-                continue;
+            if (thrown) {
+                victim.invulnerableTime = 0;
             }
             victim.hurt(source, this.damage);
             if (this.electrify > 0 && !(victim instanceof ThuyLei)) {

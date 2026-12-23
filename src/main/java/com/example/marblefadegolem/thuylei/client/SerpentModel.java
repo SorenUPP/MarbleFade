@@ -42,6 +42,9 @@ public class SerpentModel {
     private static final int SHOULDER = 6;
     private static final int FORE = 7;
     private static final int HIND = 17;
+    /** How many links the ribbons and the whiskers are cut into: must match the model's tool. */
+    private static final int RIBBON_LINKS = 7;
+    private static final int WHISKER_LINKS = 6;
 
     private static SerpentModel shared;
 
@@ -52,8 +55,11 @@ public class SerpentModel {
     /** What glows on the head and on each segment, drawn again full bright; null where nothing does. */
     private final QuadPart headGlow;
     private final QuadPart[] segmentGlow = new QuadPart[SEGMENTS];
-    private final QuadPart rightRibbon;
-    private final QuadPart leftRibbon;
+    /** Each side's two streamers, upper and lower, each a chain of links. */
+    private final QuadPart[][] rightRibbon = new QuadPart[2][RIBBON_LINKS];
+    private final QuadPart[][] leftRibbon = new QuadPart[2][RIBBON_LINKS];
+    private final QuadPart[] rightWhisker = new QuadPart[WHISKER_LINKS];
+    private final QuadPart[] leftWhisker = new QuadPart[WHISKER_LINKS];
     private final QuadPart rightArm;
     private final QuadPart leftArm;
     private final QuadPart rightLeg;
@@ -82,8 +88,16 @@ public class SerpentModel {
             this.segments[i] = part(json, "seg" + i);
             this.segmentGlow[i] = glow(json, "seg" + i);
         }
-        this.rightRibbon = part(json, "right_ribbon");
-        this.leftRibbon = part(json, "left_ribbon");
+        for (int lane = 0; lane < 2; lane++) {
+            for (int j = 0; j < RIBBON_LINKS; j++) {
+                this.rightRibbon[lane][j] = part(json, "right_ribbon" + lane + "_" + j);
+                this.leftRibbon[lane][j] = part(json, "left_ribbon" + lane + "_" + j);
+            }
+        }
+        for (int j = 0; j < WHISKER_LINKS; j++) {
+            this.rightWhisker[j] = part(json, "right_whisker" + j);
+            this.leftWhisker[j] = part(json, "left_whisker" + j);
+        }
         this.rightArm = part(json, "right_arm");
         this.leftArm = part(json, "left_arm");
         this.rightLeg = part(json, "right_leg");
@@ -171,10 +185,7 @@ public class SerpentModel {
                 // Sat up, its chest rises and falls as it breathes
                 + Mth.sin(age * 0.12F) * 0.15F * this.seated;
         this.cycle = cycle;
-        this.rightRibbon.zRot = Mth.sin(cycle * 1.5F) * 0.08F + 0.1F;
-        this.leftRibbon.zRot = -this.rightRibbon.zRot;
-        this.rightRibbon.xRot = 0.15F - stroke * 0.12F;
-        this.leftRibbon.xRot = this.rightRibbon.xRot;
+        this.wave(age, cycle, stroke, reach);
         this.jaw.xRot = 0.1F + (Mth.sin(age * 0.09F) + 1.0F) * 0.06F + Math.max(0.0F, -stroke) * 0.1F;
         float gape = body.gape(partialTick);
         this.jaw.xRot += (0.8F - this.jaw.xRot) * gape;
@@ -194,6 +205,8 @@ public class SerpentModel {
             this.turnHead(body, age, partialTick, poseStack);
             this.head.render(poseStack, solid, light, overlay, -1);
             this.jaw.render(poseStack, solid, light, overlay, -1);
+            chain(this.rightWhisker, poseStack, solid, light, overlay);
+            chain(this.leftWhisker, poseStack, solid, light, overlay);
             this.eyes.render(poseStack, buffer.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)),
                     LightTexture.FULL_BRIGHT, overlay, -1);
             if (this.headGlow != null) {
@@ -208,8 +221,10 @@ public class SerpentModel {
             this.place(body, -HEAD + (NECK + i * STEP) * SIZE, partialTick, origin, this.segments[i], poseStack);
             this.segments[i].render(poseStack, solid, light, overlay, -1);
             if (i == SHOULDER) {
-                this.rightRibbon.render(poseStack, solid, light, overlay, -1);
-                this.leftRibbon.render(poseStack, solid, light, overlay, -1);
+                for (int lane = 0; lane < 2; lane++) {
+                    chain(this.rightRibbon[lane], poseStack, solid, light, overlay);
+                    chain(this.leftRibbon[lane], poseStack, solid, light, overlay);
+                }
             }
             if (i == FORE) {
                 this.rightArm.render(poseStack, solid, light, overlay, -1);
@@ -232,6 +247,55 @@ public class SerpentModel {
                     glowColour(glowAt(body, age, partialTick, i)));
             poseStack.popPose();
         }
+    }
+
+    /**
+     * Sets the ribbons and whiskers moving: waves start at the root and roll out to the tip, each link a little
+     * behind the one before it, so the turns add up along the chain and the ends whip and curl. They stream harder
+     * as it swims hard, and never fall quite still even when it sits.
+     */
+    private void wave(float age, float cycle, float stroke, float reach) {
+        float pull = 0.75F + 0.45F * Mth.clamp(reach / 0.62F, 0.0F, 1.2F) * (1.0F - 0.5F * this.grounded);
+        for (int lane = 0; lane < 2; lane++) {
+            for (int j = 0; j < RIBBON_LINKS; j++) {
+                float grow = (0.45F + 0.55F * j / (RIBBON_LINKS - 1.0F)) * pull;
+                // Each streamer a little out of step with the others, so they never move as one
+                this.ribbon(this.rightRibbon[lane][j], age, cycle, j * 0.8F + lane * 1.3F, grow, 1.0F);
+                this.ribbon(this.leftRibbon[lane][j], age, cycle, j * 0.8F + lane * 1.3F + 2.1F, grow, -1.0F);
+            }
+            // The roots swing out and lift with the body's stroke, as before
+            this.rightRibbon[lane][0].xRot += 0.15F - stroke * 0.12F;
+            this.leftRibbon[lane][0].xRot += 0.15F - stroke * 0.12F;
+        }
+        for (int j = 0; j < WHISKER_LINKS; j++) {
+            float lag = j * 0.9F;
+            float grow = (0.4F + 0.6F * j / (WHISKER_LINKS - 1.0F)) * pull;
+            this.whisker(this.rightWhisker[j], age, stroke, lag, grow, 1.0F);
+            this.whisker(this.leftWhisker[j], age, stroke, lag + 1.2F, grow, -1.0F);
+        }
+    }
+
+    /** One link of a streamer: a slow flutter side to side, a rise and fall with the stroke and a quick shiver. */
+    private void ribbon(QuadPart link, float age, float cycle, float lag, float grow, float side) {
+        link.yRot = side * (Mth.sin(age * 0.16F - lag) * 0.055F + Mth.sin(age * 0.43F - lag * 1.7F) * 0.018F) * grow;
+        link.xRot = (Mth.sin(cycle * 1.5F - lag) * 0.04F + Mth.sin(age * 0.23F - lag * 1.3F) * 0.02F) * grow;
+        link.zRot = side * Mth.sin(age * 0.19F - lag) * 0.05F * grow;
+    }
+
+    /** One link of a whisker: curling in and out and lifting, a little quicker than the streamers. */
+    private void whisker(QuadPart link, float age, float stroke, float lag, float grow, float side) {
+        link.yRot = side * (Mth.sin(age * 0.2F - lag) * 0.08F + Mth.sin(age * 0.53F - lag * 1.5F) * 0.025F) * grow;
+        link.xRot = (Mth.sin(age * 0.17F - lag + 1.4F) * 0.065F + stroke * 0.03F) * grow;
+    }
+
+    /** Draws a chain of links, each carried along by every turn of the links before it. */
+    private static void chain(QuadPart[] links, PoseStack poseStack, VertexConsumer consumer, int light, int overlay) {
+        poseStack.pushPose();
+        for (QuadPart link : links) {
+            link.render(poseStack, consumer, light, overlay, -1);
+            link.follow(poseStack);
+        }
+        poseStack.popPose();
     }
 
     /**

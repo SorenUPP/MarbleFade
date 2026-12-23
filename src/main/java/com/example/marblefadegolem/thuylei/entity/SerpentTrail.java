@@ -8,7 +8,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 /**
- * Client side: the line a serpent's body is strung along, the places the middle of it has been one a tick, newest
+ * The line a serpent's body is strung along, the places the middle of it has been one a tick, newest
  * first, with the way it faces and how it feels its flight, each eased so that the body changes what it does smoothly.
  */
 public class SerpentTrail {

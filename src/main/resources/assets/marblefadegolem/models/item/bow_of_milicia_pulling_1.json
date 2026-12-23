@@ -1,0 +1,6 @@
+{
+  "parent": "marblefadegolem:item/bow_of_milicia",
+  "textures": {
+    "layer0": "marblefadegolem:item/bow_of_milicia_pulling_1"
+  }
+}

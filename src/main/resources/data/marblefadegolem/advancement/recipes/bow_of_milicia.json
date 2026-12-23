@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_netherite": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": { "items": [ { "items": "minecraft:netherite_ingot" } ] }
+    },
+    "has_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": { "recipe": "marblefadegolem:bow_of_milicia" }
+    }
+  },
+  "requirements": [ [ "has_netherite", "has_recipe" ] ],
+  "rewards": { "recipes": [ "marblefadegolem:bow_of_milicia" ] }
+}

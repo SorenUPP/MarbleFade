@@ -31,6 +31,7 @@ public class MarbleFadeGolem {
         GlacierRegistry.init();
         RodoviaRegistry.init();
         ThuyLeiRegistry.init();
+        com.example.marblefadegolem.milicia.MiliciaRegistry.init();
         ModRegistries.ENTITY_TYPES.register(modEventBus);
         ModRegistries.ITEMS.register(modEventBus);
         ModRegistries.PARTICLES.register(modEventBus);
@@ -64,6 +65,7 @@ public class MarbleFadeGolem {
                 ThuyLeiRegistry.tools(event);
             } else if (event.getTabKey() == CreativeModeTabs.COMBAT) {
                 RodoviaRegistry.weapons(event);
+                com.example.marblefadegolem.milicia.MiliciaRegistry.weapons(event);
                 GlacierRegistry.armour(event);
             }
         });

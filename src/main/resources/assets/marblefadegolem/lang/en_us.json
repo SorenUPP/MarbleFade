@@ -64,5 +64,8 @@
   "message.marblefadegolem.true_potential.release": "Letting go",
   "message.marblefadegolem.true_potential.sealed": "Your true potential is sealed",
   "message.marblefadegolem.true_potential.fades": "Your true potential fades with the dragon",
-  "message.marblefadegolem.true_potential.talisman": "The dragon leaves you its talisman. Its shape is yours to keep."
+  "message.marblefadegolem.true_potential.talisman": "The dragon leaves you its talisman. Its shape is yours to keep.",
+  "item.marblefadegolem.bow_of_milicia": "Bow of Milicia",
+  "item.marblefadegolem.bow_of_milicia.lock": "Locks onto what you aim at: its arrows never miss",
+  "item.marblefadegolem.bow_of_milicia.use": "Aim near a target while drawing to lock on"
 }

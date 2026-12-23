@@ -23,6 +23,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -30,7 +32,10 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -53,14 +58,17 @@ public final class TruePotential {
     /** How long the key is held to take the shape, or to let it go, in ticks. */
     public static final int HOLD = 30;
     public static final int RELEASE = 12;
-    /** The scale the serpent is drawn at, and how high over a player's feet the middle of its body runs. */
+    /** The scale the serpent is drawn at, and how high over a player's feet its head is. */
     public static final float SIZE = 0.6F;
-    public static final double BODY_UP = 0.55;
-    /** Ticks between bolts, how far they reach, and what they do. */
-    public static final int COOLDOWN = 12;
+    public static final double HEAD_UP = 0.9;
+    /** While the attack is held lightning pours out: ticks between bolts, how far they reach and what each does. */
+    public static final int COOLDOWN = 3;
     private static final double RANGE = 64.0;
-    private static final float DAMAGE = 9.0F;
-    private static final int ELECTRIFY = 60;
+    private static final float DAMAGE = 3.0F;
+    private static final int ELECTRIFY = 40;
+    /** In the shape they are three times as hard to kill. */
+    private static final ResourceLocation HEALTH = id("true_potential_health");
+    private static final double HEALTH_BONUS = 2.0;
     /** How fast they fly in the dragon's shape: twice a creative player's speed. */
     private static final float FLY_SPEED = 0.1F;
     private static final float WALK_FLY_SPEED = 0.05F;
@@ -70,6 +78,7 @@ public final class TruePotential {
     private static final Map<UUID, UUID> GRANTED = new HashMap<>();
     private static final Set<UUID> SHIFTED = new HashSet<>();
     private static final Map<UUID, Long> LAST_BOLT = new HashMap<>();
+    private static final Map<UUID, Integer> BOLTS = new HashMap<>();
 
     /** On the client: who is in the shape, by entity id; when each last threw a bolt; and whether it is woken here. */
     public static final Set<Integer> SHOWN = ConcurrentHashMap.newKeySet();
@@ -195,6 +204,38 @@ public final class TruePotential {
                 revert(player, false);
             }
         });
+        // A serpent has no hands: nothing is used, opened, worked or let fall
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickItem event) -> {
+            if (shifted(event.getEntity())) {
+                event.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.RightClickBlock event) -> {
+            if (shifted(event.getEntity())) {
+                event.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.EntityInteract event) -> {
+            if (shifted(event.getEntity())) {
+                event.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock event) -> {
+            if (shifted(event.getEntity())) {
+                event.setCanceled(true);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((ItemTossEvent event) -> {
+            if (shifted(event.getPlayer())) {
+                event.setCanceled(true);
+                event.getPlayer().getInventory().add(event.getEntity().getItem());
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerContainerEvent.Open event) -> {
+            if (event.getEntity() instanceof ServerPlayer player && shifted(player)) {
+                player.closeContainer();
+            }
+        });
         // In the shape, falls do them no harm
         NeoForge.EVENT_BUS.addListener((LivingIncomingDamageEvent event) -> {
             if (event.getEntity() instanceof Player player && shifted(player)
@@ -299,6 +340,15 @@ public final class TruePotential {
         abilities.setFlyingSpeed(FLY_SPEED);
         player.onUpdateAbilities();
         player.removeEffect(ThuyLeiRegistry.CORRUPTED);
+        player.closeContainer();
+        // Three times the health, as hurt as they were
+        var health = player.getAttribute(Attributes.MAX_HEALTH);
+        if (health != null && !health.hasModifier(HEALTH)) {
+            float share = player.getHealth() / player.getMaxHealth();
+            health.addTransientModifier(new AttributeModifier(HEALTH, HEALTH_BONUS, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            player.setHealth(player.getMaxHealth() * share);
+        }
+        see(player);
         player.setDeltaMovement(player.getDeltaMovement().add(0.0, 0.6, 0.0));
         player.hurtMarked = true;
         ServerLevel level = player.serverLevel();
@@ -313,6 +363,17 @@ public final class TruePotential {
     private static void revert(ServerPlayer player, boolean shown) {
         SHIFTED.remove(player.getUUID());
         LAST_BOLT.remove(player.getUUID());
+        BOLTS.remove(player.getUUID());
+        var health = player.getAttribute(Attributes.MAX_HEALTH);
+        if (health != null && health.hasModifier(HEALTH)) {
+            float share = player.getHealth() / player.getMaxHealth();
+            health.removeModifier(HEALTH);
+            player.setHealth(Math.max(1.0F, player.getMaxHealth() * share));
+        }
+        MobEffectInstance sight = player.getEffect(MobEffects.NIGHT_VISION);
+        if (sight != null && !sight.isVisible() && !sight.showIcon()) {
+            player.removeEffect(MobEffects.NIGHT_VISION);
+        }
         var abilities = player.getAbilities();
         if (!player.isCreative() && !player.isSpectator()) {
             abilities.mayfly = false;
@@ -347,8 +408,24 @@ public final class TruePotential {
         LAST_BOLT.put(player.getUUID(), now);
         Vec3 eye = player.getEyePosition();
         Vec3 look = player.getLookAngle();
-        ThuyLeiBolt.strike(level, player, eye.add(look.scale(1.6)), eye.add(look.scale(RANGE)), DAMAGE, ELECTRIFY, 0.9F);
+        int count = BOLTS.merge(player.getUUID(), 1, Integer::sum);
+        // A stream of them, a little scattered, the thunder of only some heard
+        Vec3 aim = look.add(player.getRandom().nextGaussian() * 0.015, player.getRandom().nextGaussian() * 0.015,
+                player.getRandom().nextGaussian() * 0.015).normalize();
+        ThuyLeiBolt bolt = ThuyLeiBolt.strike(level, player, eye.add(look.scale(1.6)), eye.add(aim.scale(RANGE)), DAMAGE,
+                ELECTRIFY, 0.7F);
+        if (count % 4 != 0) {
+            bolt.quiet();
+        }
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new Thrown(player.getId()));
+    }
+
+    /** Night vision for as long as they keep the shape, without its icon or swirl. */
+    private static void see(ServerPlayer player) {
+        MobEffectInstance sight = player.getEffect(MobEffects.NIGHT_VISION);
+        if (sight == null || sight.getDuration() < 260 && !sight.isVisible() && !sight.showIcon()) {
+            player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0, true, false, false));
+        }
     }
 
     /** Keeps those in the shape flying and clear of the curse, and lets it go from whoever may no longer have it. */
@@ -375,6 +452,9 @@ public final class TruePotential {
                 player.onUpdateAbilities();
             }
             player.fallDistance = 0.0F;
+            // No hunger, and the dark is no dark to them
+            player.getFoodData().setExhaustion(0.0F);
+            see(player);
             if (player.hasEffect(ThuyLeiRegistry.CORRUPTED)) {
                 player.removeEffect(ThuyLeiRegistry.CORRUPTED);
             }
