@@ -109,6 +109,19 @@ public class ThuyLeiWyrm extends EnderDragon {
     private static final DustParticleOptions SPARK = new DustParticleOptions(new Vector3f(0.85F, 0.04F, 0.08F), 0.6F);
     private static final EntityDataAccessor<Integer> MOVE =
             SynchedEntityData.defineId(ThuyLeiWyrm.class, EntityDataSerializers.INT);
+    /**
+     * How far through its death it is, from the server: a client that loses sight of it and finds it again would
+     * otherwise start its death over, drawn at its usual size.
+     */
+    private static final EntityDataAccessor<Integer> DEATH_TIME =
+            SynchedEntityData.defineId(ThuyLeiWyrm.class, EntityDataSerializers.INT);
+    /**
+     * How far from the middle of the arena it ever goes as it dies: everyone there must keep it in sight, and a server
+     * with a view of ten chunks sees no further than 160 blocks.
+     */
+    private static final double DEATH_REACH = 155.0;
+    /** How much higher it swims where it cuts in over a corner of the court, clear over the towers there. */
+    private static final double CORNER_LIFT = 55.0;
     private int move = NONE;
     private int moveTicks;
     /** Ticks of the fight before which it does nothing but circle and dive, and when each move may come again. */
@@ -136,6 +149,58 @@ public class ThuyLeiWyrm extends EnderDragon {
     @Nullable
     private Vec3 marked;
     private boolean landed;
+    /**
+     * Its death, in ticks from its fall: it vanishes, everyone who fought it is brought to the middle of the arena, and
+     * it comes up out of the deep at the side of the arena, bigger and longer than it fought; it swims round the outside
+     * of the arena, drops back down beside it and rears up high at its side, turns its head on the middle and gathers
+     * its fire, and bursts apart from the tail up before it can loose it.
+     */
+    public static final int VANISH = 20;
+    public static final int EMERGE = 60;
+    public static final int FLOAT = 220;
+    public static final int DIP = 30;
+    public static final int RISE = 310;
+    /** Whoever fought it is brought to the middle on this tick, while it is out of sight. */
+    private static final int GATHER = 8;
+    /** Once its fire goes off: how fast the blast tears down its body, when that is, and how long its pieces fly. */
+    public static final float BURST_STEP = 0.45F;
+    public static final int HEAD_BURST = 300;
+    /** From when it starts to swell, swimming round the arena, until it has reared up. */
+    public static final int GROW_FROM = 140;
+    public static final int PIECE = 20;
+    public static final int GONE = RISE + HEAD_BURST + 2 + (int) Math.ceil(ThuyLeiWyrm.SEGMENTS * BURST_STEP) + PIECE;
+    /**
+     * How big it is as it dies, against the size it fought at, its body as much longer as it is thicker: bigger as it
+     * swims round the arena, and gigantic as it rears up at the end.
+     */
+    public static final float GIANT = 1.5F;
+    public static final float LOOM = 6.0F;
+    /** How far below the floor it lies hidden beside the arena, and how far out from the middle. */
+    private static final double DEPTH = 35.0;
+    private static final double COURT_OUT = 140.0;
+    /**
+     * How far out from the middle it comes straight up at the end, clear of the court's walls and towers; how high over
+     * the floor it climbs, far over their tops; and how far out from the middle its neck has curved in over the arena.
+     */
+    private static final double RISE_OUT = 150.0;
+    private static final double RISE_HIGH = 140.0;
+    private static final double RISE_IN = 80.0;
+    /** A step this far in one tick is a jump, not flight: its body is laid out again rather than strung across it. */
+    private static final double JUMP = 40.0;
+    /** How far over the court's floor it swims round the outside of it as a giant, and how far clear of its edges. */
+    private static final double COURT_OVER = 40.0;
+    private static final double COURT_HALF = 117.5;
+    private static final double COURT_CLEAR = 18.0;
+    /** From when it turns its head on the middle of the arena, as it comes up at the side. */
+    public static final int LOOK = RISE - 25;
+    /** Where it hides beside the arena, and how its body goes round there. */
+    private Vec3 hide = Vec3.ZERO;
+    /** How many segments its body has and where the middle of each lies along it, in blocks at its usual size. */
+    public static final int SEGMENTS = 54;
+    @Nullable
+    private Player killer;
+    /** When it next screams its roar as it gathers its fire, in ticks after it began. */
+    private int nextScream;
     /** Whoever the roar caught, held until this tick. */
     private final List<LivingEntity> bound = new ArrayList<>();
     private int boundUntil;
@@ -241,6 +306,7 @@ public class ThuyLeiWyrm extends EnderDragon {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(MOVE, NONE);
+        builder.define(DEATH_TIME, 0);
     }
 
     @Override
@@ -262,7 +328,21 @@ public class ThuyLeiWyrm extends EnderDragon {
             this.embers();
         }
         // Both sides keep the line of its body: the client to draw it, the server for what can be struck of it
+        if (this.trail.blank() && this.isDeadOrDying()) {
+            // Come into sight partway through its death: laid out hanging down below where it is
+            this.trail.reset(new Vec3(0.0, 1.0, 0.0));
+        } else if (this.trail.jumped(this.position(), JUMP)) {
+            // Moved in one go: dying it hangs straight down out of sight below where it came to, otherwise as it was
+            this.trail.reset(this.isDeadOrDying() ? new Vec3(0.0, 1.0, 0.0) : this.trail.heading(1.0F));
+        }
         this.trail.push(this.position(), this.flare, null);
+        if (this.isDeadOrDying() && this.dragonDeathTime >= LOOK) {
+            // Its head turned on the middle of the arena, where those who fought it stand
+            Vec3 look = this.deathLook();
+            if (look != null) {
+                this.trail.face(look.subtract(this.along(-HEAD * this.scale(1.0F), 1.0F)), 0.4F);
+            }
+        }
         this.placeParts();
     }
 
@@ -298,7 +378,8 @@ public class ThuyLeiWyrm extends EnderDragon {
                 || this.clientMove == BREATH_FIRE;
         int count = storm ? 6 : 2;
         for (int i = 0; i < count; i++) {
-            Vec3 at = this.along(this.random.nextDouble() * BODY - HEAD, 1.0F)
+            float k = this.scale(1.0F);
+            Vec3 at = this.along((this.random.nextDouble() * BODY - HEAD) * k, 1.0F)
                     .add(this.random.nextGaussian() * 1.4, this.random.nextGaussian() * 1.0, this.random.nextGaussian() * 1.4);
             if (this.random.nextInt(storm ? 2 : 4) == 0) {
                 this.level().addParticle(ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z,
@@ -359,6 +440,20 @@ public class ThuyLeiWyrm extends EnderDragon {
      */
     @Override
     public void aiStep() {
+        if (this.isDeadOrDying()) {
+            // The vanilla dragon stops following the server once dead and bursts at random about its middle; this one
+            // is moved through its whole death, so the client keeps following it
+            if (this.level().isClientSide) {
+                if (this.lerpSteps > 0) {
+                    this.lerpPositionAndRotationStep(this.lerpSteps, this.lerpX, this.lerpY, this.lerpZ, this.lerpYRot,
+                            this.lerpXRot);
+                    this.lerpSteps--;
+                }
+            } else {
+                this.bossEvent.setProgress(0.0F);
+            }
+            return;
+        }
         Vec3 before = this.position();
         super.aiStep();
         // The dragon's aiStep never reaches the usual server AI hook, so the bar is kept here
@@ -450,9 +545,12 @@ public class ThuyLeiWyrm extends EnderDragon {
         }
         EnderDragonPhase<?> phase = this.getPhaseManager().getCurrentPhase().getPhase();
         if (phase == EnderDragonPhase.DYING) {
+            // The vanilla dragon flies to the portal before it dies: this one dies where it is, and its own death
+            // takes it from there
             if (this.move != NONE) {
                 this.setMove(NONE);
             }
+            this.setHealth(0.0F);
             return;
         }
         this.keepBound();
@@ -1178,16 +1276,535 @@ public class ThuyLeiWyrm extends EnderDragon {
 
     @Override
     protected void tickDeath() {
-        if (this.dragonDeathTime == 0) {
+        this.dragonDeathTime++;
+        if (this.level() instanceof ServerLevel level) {
+            this.entityData.set(DEATH_TIME, this.dragonDeathTime);
+            this.dying(level, this.dragonDeathTime);
+        } else {
+            // Kept in step with the server, and caught up at once if it was out of sight for a while
+            int told = this.entityData.get(DEATH_TIME);
+            if (told > 0 && Math.abs(told - this.dragonDeathTime) > 2) {
+                this.dragonDeathTime = told;
+            }
+        }
+    }
+
+    /** How big it is drawn at the given tick of its death, against its usual size. */
+    public static float deathScale(float t) {
+        if (t <= 0.0F) {
+            return 1.0F;
+        }
+        // Swelling steadily from late in its swim round the arena, through its drop beside it, until it has reared up
+        return t <= GROW_FROM ? GIANT : GIANT + (LOOM - GIANT) * smooth((t - GROW_FROM) / (RISE - GROW_FROM));
+    }
+
+    private static float smooth(float t) {
+        t = Mth.clamp(t, 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
+    }
+
+    /** Out of sight as it vanishes, until it has been moved beside the arena. */
+    public boolean hidden(float partialTick) {
+        return this.isDeadOrDying() && this.dragonDeathTime - 1 + partialTick < VANISH;
+    }
+
+    /** How big it is drawn just now, against its usual size. */
+    public float scale(float partialTick) {
+        return this.isDeadOrDying() ? deathScale(this.dragonDeathTime - 1 + partialTick) : 1.0F;
+    }
+
+    /** Ticks since it began to burst apart, or below 0 before. */
+    public float ruin(float partialTick) {
+        return this.isDeadOrDying() ? this.dragonDeathTime - 1 + partialTick - RISE : -1.0F;
+    }
+
+    /** When each segment bursts, in ticks after it begins to break, from the tail up; -1 is the head, last of all. */
+    public static float burstAt(int segment) {
+        // The fire goes off in its jaws: its head first, then the blast tears down its body to the tail
+        return segment < 0 ? HEAD_BURST : HEAD_BURST + 2 + segment * BURST_STEP;
+    }
+
+    /** Where the middle of a segment lies along its body, in blocks at its usual size: must match SerpentModel. */
+    public static double segmentArc(int segment) {
+        return -HEAD + (5.0 / 16.0 + segment * 10.0 / 16.0) * 2.6;
+    }
+
+    /**
+     * Moves it along the way it wants to go, eased in, but never into anything: the blocks under its head and ahead of
+     * it are looked at, and where it would come too near them it climbs over instead. Its body follows the line its head
+     * flies, so where the head goes clear, so does the rest of it.
+     */
+    private void glideDead(Vec3 wanted, double ease) {
+        float k = deathScale(this.dragonDeathTime);
+        double clear = 3.2 * k + 2.0;
+        Vec3 head = this.along(-HEAD * k, 1.0F);
+        Vec3 flat = wanted.multiply(1.0, 0.0, 1.0);
+        Vec3 way = flat.lengthSqr() > 1.0E-6 ? flat.normalize() : Vec3.ZERO;
+        double need = Double.NEGATIVE_INFINITY;
+        for (double ahead : new double[]{0.0, 4.0, 10.0, 18.0, 28.0}) {
+            Vec3 at = head.add(way.scale(ahead + flat.length() * SPEED * 4.0));
+            need = Math.max(need, this.groundAt(at) + clear);
+            need = Math.max(need, this.groundAt(this.position().add(way.scale(ahead))) + clear);
+        }
+        double low = Math.min(this.getY(), head.y);
+        if (low < need) {
+            // Up and over: hardly on at all until it is clear
+            double climb = Math.max(wanted.y, Math.min(1.6, (need - low) * 0.2 + 0.3));
+            wanted = new Vec3(wanted.x * 0.25, climb, wanted.z * 0.25);
+        }
+        this.velocity = this.velocity.lerp(wanted, ease);
+        this.setPos(this.position().add(this.velocity.scale(SPEED)));
+        this.setDeltaMovement(this.velocity.scale(SPEED));
+    }
+
+    private Vec3 toward(Vec3 goal, double speed) {
+        Vec3 to = goal.subtract(this.position());
+        double distance = to.length();
+        return distance > 1.0E-3 ? to.scale(Math.min(speed, distance * 0.08 + 0.3) / distance) : Vec3.ZERO;
+    }
+
+    private Vec3 round(Vec3 centre, double radius, double height, double speed, double climb) {
+        Vec3 out = this.position().subtract(centre).multiply(1.0, 0.0, 1.0);
+        double distance = out.length();
+        out = distance > 1.0E-3 ? out.scale(1.0 / distance) : new Vec3(1.0, 0.0, 0.0);
+        Vec3 tangent = this.coilClockwise ? new Vec3(-out.z, 0.0, out.x) : new Vec3(out.z, 0.0, -out.x);
+        return tangent.scale(speed)
+                .add(out.scale(Mth.clamp((radius - distance) * 0.1, -speed, speed)))
+                .add(0.0, Mth.clamp((height - this.getY()) * 0.08, -climb, climb), 0.0);
+    }
+
+    /** Where its jaws are at the size it is, a little past the end of its head and below the line of it. */
+    private Vec3 deathMouth() {
+        return this.deathMouth(1.0F);
+    }
+
+    public Vec3 deathMouth(float partialTick) {
+        float k = this.scale(partialTick);
+        Vec3 way = this.heading(partialTick);
+        Vec3 side = way.cross(new Vec3(0.0, 1.0, 0.0));
+        Vec3 up = side.lengthSqr() > 1.0E-6 ? side.normalize().cross(way) : new Vec3(0.0, 0.0, 1.0);
+        return this.getPosition(partialTick).add(way.scale((HEAD + 2.6) * k)).subtract(up.scale(1.1 * k));
+    }
+
+    /** How far its fire reaches round the middle of the ball, slow to kindle and swelling ever faster. */
+    public static double fireRadius(float charge, float k) {
+        return (0.3 + 4.5 * Math.pow(Mth.clamp(charge, 0.0F, 1.0F), 1.3)) * k;
+    }
+
+    /** Where the middle of the ball of fire is, held out ahead of its jaws so that none of it is hidden in them. */
+    public Vec3 fireCentre(float charge, float partialTick) {
+        return this.deathMouth(partialTick).add(this.heading(partialTick)
+                .scale(fireRadius(charge, this.scale(partialTick)) * 0.95 + this.scale(partialTick)));
+    }
+
+    /** How far it has gathered its fire, from 0 to 1, or below 0 when it gathers none. */
+    public float charge(float partialTick) {
+        float ruin = this.ruin(partialTick);
+        return ruin < 0.0F || ruin > HEAD_BURST ? -1.0F : ruin / HEAD_BURST;
+    }
+
+    /**
+     * What it turns its head on at the end: the middle of the arena on the server, and on each client whoever is
+     * watching, who has been brought there.
+     */
+    @Nullable
+    private Vec3 deathLook() {
+        if (this.level() instanceof ServerLevel) {
+            return this.arenaCentre().add(0.0, 1.6, 0.0);
+        }
+        Player near = this.level().getNearestPlayer(this, 400.0);
+        return near == null ? null : near.getEyePosition();
+    }
+
+    /**
+     * The way round the outside of the court, clear of its square edges: how far out from the middle it should be,
+     * the way it lies just now.
+     */
+    private double around(Vec3 centre, boolean court, double reach) {
+        if (!court) {
+            return reach + 30.0;
+        }
+        Vec3 out = this.position().subtract(centre);
+        double big = Math.max(Math.abs(out.x), Math.abs(out.z));
+        double flat = Math.sqrt(out.x * out.x + out.z * out.z);
+        // Out to the square's edge the way it lies, and clear of it
+        // Further out the bigger it has grown
+        double clear = COURT_HALF + COURT_CLEAR + 2.0 * deathScale(this.dragonDeathTime);
+        // But never so far out that those in the middle lose sight of it: past the corners it cuts in over them, as
+        // high as it has to be to clear them
+        return Math.min(DEATH_REACH, big < 1.0E-3 ? clear : clear * flat / big);
+    }
+
+    /** How far it is into cutting over a corner of the court, from 0 along an edge to 1 right over the corner. */
+    private double overCorner(Vec3 centre, boolean court) {
+        if (!court) {
+            return 0.0;
+        }
+        Vec3 out = this.position().subtract(centre);
+        double big = Math.max(Math.abs(out.x), Math.abs(out.z));
+        double flat = Math.sqrt(out.x * out.x + out.z * out.z);
+        double square = big < 1.0E-3 ? 0.0 : (COURT_HALF + COURT_CLEAR) * flat / big;
+        double cut = (square - DEATH_REACH + 25.0) / 40.0;
+        cut = Mth.clamp(cut, 0.0, 1.0);
+        return cut * cut * (3.0 - 2.0 * cut);
+    }
+
+    private void dying(ServerLevel level, int t) {
+        Vec3 centre = this.arenaCentre();
+        boolean court = this.inCourt();
+        double reach = court ? 72.0 : 45.0;
+        double out = court ? COURT_OUT : reach + 35.0;
+        if (t == 1) {
+            this.killer = this.lastHurtByPlayer;
+            this.coilClockwise = this.random.nextBoolean();
             this.roar(1.6F);
+            this.vanish(level);
+            // Gone from where it fell, and laid out hanging straight down out of sight below the side of the arena
+            // it was nearest, clear of the corners
+            this.hide = centre.add(this.side(centre, court).scale(out)).add(0.0, -DEPTH, 0.0);
+            this.setPos(this.hide);
+            this.velocity = new Vec3(0.0, 0.4, 0.0);
+            this.setDeltaMovement(this.velocity.scale(SPEED));
+            this.trail.reset(new Vec3(0.0, 1.0, 0.0));
         }
-        super.tickDeath();
-        if (this.dragonDeathTime == 1 && this.level() instanceof ServerLevel server) {
+        if (t == GATHER) {
+            this.gather(level, centre);
+        }
+        if (t < VANISH) {
+            // Waiting down there, unseen
+            this.glideDead(Vec3.ZERO, 0.3);
+        } else if (t <= EMERGE) {
+            if (t == VANISH + 6) {
+                this.roar(2.0F);
+            }
+            // Up out of the deep beside the arena, and out over its edge to swim round it
+            Vec3 side = this.hide.subtract(centre).multiply(1.0, 0.0, 1.0).normalize();
+            Vec3 goal = centre.add(side.scale(this.around(centre, court, reach) + 6.0)).add(0.0, COURT_OVER, 0.0);
+            this.glideDead(this.toward(goal, 2.0), 0.15);
+        } else if (t <= FLOAT) {
+            // Swimming round the outside of the arena on slow waves, and climbing high over its corners where it has to
+            // cut in over them
+            double height = centre.y + COURT_OVER + 6.0 * Math.sin(t * 0.08) + CORNER_LIFT * this.overCorner(centre, court);
+            this.glideDead(this.round(centre, this.around(centre, court, reach), height, 1.3, 1.2), 0.2);
+        } else if (t <= RISE) {
+            if (t == FLOAT + 1) {
+                // It comes up on the side of the arena it is nearest, so it never has to cross it to get there
+                this.hide = centre.add(this.side(centre, court).scale(court ? RISE_OUT : out))
+                        .add(0.0, -DEPTH, 0.0);
+            }
+            if (t - FLOAT < DIP) {
+                // Down beside the arena
+                this.glideDead(this.toward(this.hide, 2.8), 0.2);
+            } else {
+                if (t - FLOAT == DIP) {
+                    this.riseRoar(level);
+                }
+                // Then straight up beside the arena, far over its towers, and curving in over it toward the middle:
+                // chasing a point a little ahead of it along that curve, so its body is laid along it
+                float u = Math.min(1.0F, (t - FLOAT - DIP) / (float) (RISE - FLOAT - DIP - 10) + 0.18F);
+                this.glideDead(this.toward(this.rearing(centre, court ? RISE_OUT : out, u), 3.2), 0.2);
+            }
+        } else {
+            // Reared up high at the side of the arena and held there, its head on those in the middle, it gathers its
+            // fire, but it breaks apart from the tail up before it can loose it
+            this.glideDead(Vec3.ZERO, 0.25);
+            int ruin = t - RISE;
+            if (ruin <= HEAD_BURST) {
+                this.charge(level, ruin);
+            }
+            this.burst(level, ruin, centre);
+        }
+    }
+
+    /**
+     * The curve it rears up along at the end, from 0 down where it lies beside the arena to 1 at its top: straight up
+     * outside the arena, bending in over it toward the middle near the top.
+     */
+    private Vec3 rearing(Vec3 centre, double outside, float u) {
+        Vec3 side = this.hide.subtract(centre).multiply(1.0, 0.0, 1.0).normalize();
+        Vec3 start = this.hide;
+        Vec3 bend = centre.add(side.scale(outside)).add(0.0, RISE_HIGH, 0.0);
+        Vec3 top = centre.add(side.scale(RISE_IN)).add(0.0, RISE_HIGH, 0.0);
+        double v = 1.0 - u;
+        return start.scale(v * v).add(bend.scale(2.0 * v * u)).add(top.scale(u * u));
+    }
+
+    /**
+     * Its great roar as it rears up gigantic, heard by everyone who fought it as loud as if it were on top of them:
+     * sent to each from a little way off toward it, so that it still comes from where it is.
+     */
+    private void riseRoar(ServerLevel level) {
+        Vec3 from = this.position();
+        var sound = ThuyLeiRegistry.WYRM_RISE_ROAR;
+        long seed = this.random.nextLong();
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(from) > 400.0 * 400.0) {
+                continue;
+            }
+            Vec3 ear = player.getEyePosition();
+            Vec3 to = from.subtract(ear);
+            Vec3 at = to.lengthSqr() > 1.0E-6 ? ear.add(to.normalize().scale(Math.min(12.0, to.length()))) : ear;
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(sound,
+                    SoundSource.HOSTILE, at.x, at.y, at.z, 2.0F, 1.0F, seed));
+        }
+    }
+
+    /** The side of the arena it is nearest, out from the middle: in the court, straight out past the middle of an edge. */
+    private Vec3 side(Vec3 centre, boolean court) {
+        Vec3 away = this.position().subtract(centre).multiply(1.0, 0.0, 1.0);
+        away = away.lengthSqr() > 1.0 ? away.normalize() : new Vec3(1.0, 0.0, 0.0);
+        if (court) {
+            away = Math.abs(away.x) > Math.abs(away.z) ? new Vec3(Math.signum(away.x), 0.0, 0.0)
+                    : new Vec3(0.0, 0.0, Math.signum(away.z));
+        }
+        return away;
+    }
+
+    /** A burst of smoke and crimson along its whole body where it fell, as it vanishes from there. */
+    private void vanish(ServerLevel level) {
+        for (int i = 0; i < SEGMENTS; i += 2) {
+            Vec3 at = this.along(segmentArc(i), 1.0F);
+            far(level, ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 10, 1.4, 1.4, 1.4, 0.04);
+            far(level, RED, at.x, at.y, at.z, 12, 1.4, 1.4, 1.4, 0.0);
+            far(level, ParticleTypes.REVERSE_PORTAL, at.x, at.y, at.z, 16, 1.2, 1.2, 1.2, 0.3);
+        }
+        Vec3 head = this.along(-HEAD, 1.0F);
+        far(level, ParticleTypes.EXPLOSION_EMITTER, head.x, head.y, head.z, 1, 0.0, 0.0, 0.0, 0.0);
+        level.playSound(null, head.x, head.y, head.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 8.0F, 0.5F);
+    }
+
+    /**
+     * Everyone who fought it is brought to the middle of the arena as it drops out of sight, facing the way it went,
+     * to see what comes up out of the deep.
+     */
+    private void gather(ServerLevel level, Vec3 centre) {
+        double reach = 300.0;
+        int n = 0;
+        for (ServerPlayer player : level.players()) {
+            if (player.isSpectator() || !player.isAlive() || player.distanceToSqr(centre) > reach * reach) {
+                continue;
+            }
+            double angle = n++ * 2.39996;
+            double spread = n == 1 ? 0.0 : 1.5 + 0.4 * n;
+            Vec3 at = centre.add(Math.cos(angle) * spread, 0.0, Math.sin(angle) * spread);
+            float yaw = (float) (Mth.atan2(this.hide.z - at.z, this.hide.x - at.x) * Mth.RAD_TO_DEG) - 90.0F;
+            player.teleportTo(level, at.x, at.y, at.z, yaw, 0.0F);
+            player.fallDistance = 0.0F;
+            level.playSound(null, at.x, at.y, at.z, SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.PLAYERS, 1.0F, 0.8F);
+        }
+    }
+
+    /**
+     * Its last breath: crimson fire gathered in its jaws, the colour of its lightning, a ball of it growing and drawing
+     * in sparks from all round, crackling louder and louder, meant for those below it. It never comes.
+     */
+    private void charge(ServerLevel level, int ruin) {
+        float k = deathScale(this.dragonDeathTime);
+        float build = Mth.clamp(ruin / (float) HEAD_BURST, 0.0F, 1.0F);
+        Vec3 mouth = this.fireCentre(build, 1.0F);
+        double size = fireRadius(build, k);
+        // Drawn in from all round, faster as it builds
+        for (int i = 0; i < 10 + (int) (40 * build); i++) {
+            Vec3 dir = new Vec3(this.random.nextGaussian(), this.random.nextGaussian(), this.random.nextGaussian());
+            if (dir.lengthSqr() < 1.0E-4) {
+                continue;
+            }
+            dir = dir.normalize();
+            double from = size * (2.5 + this.random.nextDouble() * 2.0);
+            Vec3 at = mouth.add(dir.scale(from));
+            Vec3 in = dir.scale(-from * 0.12);
+            far(level, ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 0, in.x, in.y, in.z, 1.0);
+            far(level, SPARK, at.x, at.y, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+        }
+        // The ball itself, a heart of crimson light
+        far(level, RED, mouth.x, mouth.y, mouth.z, 14 + (int) (40 * build), size * 0.5, size * 0.5, size * 0.5, 0.0);
+        far(level, SPARK, mouth.x, mouth.y, mouth.z, 6 + (int) (20 * build), size * 0.4, size * 0.4, size * 0.4, 0.0);
+        if (ruin % 4 == 0) {
+            far(level, ParticleTypes.ELECTRIC_SPARK, mouth.x, mouth.y, mouth.z, 6, size, size, size, 0.6);
+        }
+        // Crackling louder and higher as it builds, with thunder rolling under it
+        if (ruin % 5 == 0) {
+            this.boom(level, mouth, SoundEvents.LIGHTNING_BOLT_IMPACT, 0.25F + 0.75F * build, 0.5F + 0.9F * build);
+        }
+        if (ruin % 40 == 0) {
+            this.boom(level, mouth, SoundEvents.LIGHTNING_BOLT_THUNDER, 0.3F + 0.6F * build, 0.55F + 0.35F * build);
+        }
+        if (ruin == 2) {
+            this.boom(level, mouth, ThuyLeiRegistry.WYRM_THUNDER.get(), 1.0F, 0.8F);
+        }
+        // Screaming its roar over and over as it gathers, closer and closer together, louder and wilder
+        if (ruin >= this.nextScream) {
+            this.boom(level, mouth, ThuyLeiRegistry.WYRM_RISE_ROAR.get(), 0.7F + 0.6F * build,
+                    0.85F + 0.25F * build + (this.random.nextFloat() - 0.5F) * 0.2F);
+            this.nextScream = ruin + Mth.floor(Mth.lerp(build, 45.0F, 14.0F)) + this.random.nextInt(6);
+        }
+    }
+
+    /**
+     * Particles seen from anywhere round the arena: sent normally they reach only those within 32 blocks, and all of
+     * its death is far bigger than that.
+     */
+    private static void far(ServerLevel level, net.minecraft.core.particles.ParticleOptions type, double x, double y,
+                            double z, int count, double dx, double dy, double dz, double speed) {
+        for (ServerPlayer player : level.players()) {
+            level.sendParticles(player, type, true, x, y, z, count, dx, dy, dz, speed);
+        }
+    }
+
+    /**
+     * The fire going off in its jaws, as bright as the sun: a blinding flash, a ball of explosions as wide as the fire
+     * was, a shockwave rolling out from it, and a boom everyone who fought it hears as if it were on top of them.
+     */
+    private void blast(ServerLevel level) {
+        float k = deathScale(this.dragonDeathTime);
+        Vec3 at = this.fireCentre(1.0F, 1.0F);
+        double r = fireRadius(1.0F, k);
+        far(level, ParticleTypes.FLASH, at.x, at.y, at.z, 12, r * 0.3, r * 0.3, r * 0.3, 0.0);
+        far(level, ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, 40, r * 0.6, r * 0.6, r * 0.6, 0.0);
+        far(level, ParticleTypes.EXPLOSION, at.x, at.y, at.z, 120, r, r, r, 0.0);
+        far(level, RED, at.x, at.y, at.z, 300, r, r, r, 0.0);
+        far(level, ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 200, r * 0.8, r * 0.8, r * 0.8, 2.0);
+        far(level, SPARK, at.x, at.y, at.z, 200, r * 0.8, r * 0.8, r * 0.8, 0.0);
+        // The shockwave: a ring and a shell of fire and smoke thrown out from the middle
+        for (int i = 0; i < 240; i++) {
+            Vec3 dir;
+            if (i < 120) {
+                double a = Mth.TWO_PI * i / 120.0;
+                dir = new Vec3(Math.cos(a), 0.0, Math.sin(a));
+            } else {
+                dir = new Vec3(this.random.nextGaussian(), this.random.nextGaussian(), this.random.nextGaussian());
+                if (dir.lengthSqr() < 1.0E-4) {
+                    continue;
+                }
+                dir = dir.normalize();
+            }
+            Vec3 from = at.add(dir.scale(r * 0.5));
+            double speed = 2.5 + this.random.nextDouble() * 1.5;
+            far(level, i % 2 == 0 ? ParticleTypes.ELECTRIC_SPARK : ParticleTypes.CAMPFIRE_COSY_SMOKE, from.x, from.y,
+                    from.z, 0, dir.x, dir.y, dir.z, speed);
+        }
+        this.boom(level, at, SoundEvents.GENERIC_EXPLODE.value(), 2.0F, 0.45F);
+        this.boom(level, at, SoundEvents.LIGHTNING_BOLT_THUNDER, 2.0F, 0.5F);
+        this.boom(level, at, SoundEvents.LIGHTNING_BOLT_IMPACT, 2.0F, 0.5F);
+        this.boom(level, at, ThuyLeiRegistry.WYRM_THUNDER.get(), 2.0F, 0.7F);
+        if (!this.isSilent()) {
+            level.globalLevelEvent(1028, this.blockPosition(), 0);
+        }
+    }
+
+    /** How many smaller blasts go off round the great one, one after another, as the fire in it bursts. */
+    public static final int AFTERSHOCKS = 12;
+
+    /** When each of the smaller blasts goes off, in ticks after the great one. */
+    public static float aftershockAt(int i) {
+        return 3.0F + i * 2.4F;
+    }
+
+    /** Where each of the smaller blasts goes off, against the middle of the great one, in its radii. */
+    public static Vec3 aftershockSpot(int i) {
+        double y = 1.0 - 2.0 * (i + 0.5) / AFTERSHOCKS;
+        double ring = Math.sqrt(1.0 - y * y);
+        double a = i * 2.39996;
+        double reach = 1.2 + 0.9 * (0.5 + 0.5 * Math.sin(i * 3.7));
+        return new Vec3(ring * Math.cos(a), y * 0.75, ring * Math.sin(a)).scale(reach);
+    }
+
+    /**
+     * After the great blast: smaller blasts going off round it one after another, burning embers raining down out of
+     * it, and smoke rolling where it was.
+     */
+    private void afterBlast(ServerLevel level, int since) {
+        float k = deathScale(this.dragonDeathTime);
+        Vec3 at = this.fireCentre(1.0F, 1.0F);
+        double r = fireRadius(1.0F, k);
+        for (int i = 0; i < AFTERSHOCKS; i++) {
+            if (Mth.floor(aftershockAt(i)) != since) {
+                continue;
+            }
+            Vec3 spot = at.add(aftershockSpot(i).scale(r));
+            double spread = r * 0.25;
+            far(level, ParticleTypes.EXPLOSION_EMITTER, spot.x, spot.y, spot.z, 3, spread, spread, spread, 0.0);
+            far(level, ParticleTypes.FLASH, spot.x, spot.y, spot.z, 1, 0.0, 0.0, 0.0, 0.0);
+            far(level, SPARK, spot.x, spot.y, spot.z, 40, spread, spread, spread, 0.0);
+            far(level, RED, spot.x, spot.y, spot.z, 40, spread, spread, spread, 0.0);
+            far(level, ParticleTypes.ELECTRIC_SPARK, spot.x, spot.y, spot.z, 30, spread, spread, spread, 1.2);
+            this.boom(level, spot, SoundEvents.GENERIC_EXPLODE.value(), 0.8F, 0.6F + this.random.nextFloat() * 0.3F);
+            this.boom(level, spot, SoundEvents.LIGHTNING_BOLT_IMPACT, 1.0F, 0.6F + this.random.nextFloat() * 0.4F);
+        }
+        if (since < 40) {
+            // Embers thrown out and raining down, and smoke where the fire was
+            for (int i = 0; i < 12; i++) {
+                Vec3 dir = new Vec3(this.random.nextGaussian(), this.random.nextGaussian() * 0.5 + 0.3,
+                        this.random.nextGaussian());
+                if (dir.lengthSqr() < 1.0E-4) {
+                    continue;
+                }
+                dir = dir.normalize();
+                Vec3 from = at.add(dir.scale(r * (0.5 + this.random.nextDouble())));
+                far(level, ParticleTypes.ELECTRIC_SPARK, from.x, from.y, from.z, 0, dir.x, dir.y, dir.z,
+                        1.2 + this.random.nextDouble());
+                far(level, this.random.nextBoolean() ? RED : SPARK, from.x, from.y, from.z, 1, 0.0, 0.0, 0.0, 0.0);
+            }
+            far(level, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, at.x, at.y, at.z, 10, r * 0.7, r * 0.5, r * 0.7, 0.08);
+            far(level, ParticleTypes.LARGE_SMOKE, at.x, at.y, at.z, 16, r * 0.8, r * 0.6, r * 0.8, 0.1);
+            far(level, EMBER, at.x, at.y - r * 0.3, at.z, 14, r, r * 0.4, r, 0.0);
+        }
+    }
+
+    /** A sound everyone who fought it hears loud, sent to each from a little way off toward where it is. */
+    private void boom(ServerLevel level, Vec3 from, net.minecraft.sounds.SoundEvent sound, float volume, float pitch) {
+        long seed = this.random.nextLong();
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(from) > 500.0 * 500.0) {
+                continue;
+            }
+            Vec3 ear = player.getEyePosition();
+            Vec3 to = from.subtract(ear);
+            Vec3 at = to.lengthSqr() > 1.0E-6 ? ear.add(to.normalize().scale(Math.min(12.0, to.length()))) : ear;
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                    net.minecraft.core.Holder.direct(sound), SoundSource.HOSTILE, at.x, at.y, at.z, volume, pitch, seed));
+        }
+    }
+
+    /** Each segment as it bursts, from the head down to the tail, and then it is gone and those who beat it are rewarded. */
+    private void burst(ServerLevel level, int ruin, Vec3 centre) {
+        float k = deathScale(this.dragonDeathTime);
+        for (int i = 0; i < SEGMENTS; i++) {
+            if (Mth.floor(burstAt(i)) != ruin - 1) {
+                continue;
+            }
+            Vec3 at = this.along(segmentArc(i) * k, 1.0F);
+            double spread = 1.6 * k;
+            if (i % 3 == 0) {
+                far(level, ParticleTypes.EXPLOSION_EMITTER, at.x, at.y, at.z, 1, 0.0, 0.0, 0.0, 0.0);
+            }
+            far(level, ParticleTypes.EXPLOSION, at.x, at.y, at.z, 3, spread, spread, spread, 0.0);
+            far(level, RED, at.x, at.y, at.z, 24, spread, spread, spread, 0.0);
+            far(level, ParticleTypes.ELECTRIC_SPARK, at.x, at.y, at.z, 16, spread, spread, spread, 0.6);
+            far(level, SPARK, at.x, at.y, at.z, 8, spread, spread, spread, 0.0);
+            if (i % 6 == 0) {
+                level.playSound(null, at.x, at.y, at.z, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE,
+                        10.0F, 0.55F + this.random.nextFloat() * 0.3F);
+            }
+        }
+        if (ruin == HEAD_BURST - 6) {
+            this.roar(2.5F);
+        }
+        if (ruin == HEAD_BURST + 1) {
+            this.blast(level);
+        } else if (ruin > HEAD_BURST + 1) {
+            this.afterBlast(level, ruin - HEAD_BURST - 1);
+        }
+        if (this.dragonDeathTime >= GONE) {
+            if (level.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT)) {
+                int award = net.neoforged.neoforge.event.EventHooks.getExperienceDrop(this, this.killer, 500);
+                net.minecraft.world.entity.ExperienceOrb.award(level, centre.add(0.0, 2.0, 0.0), award);
+            }
             // Whoever fought it is left its talisman, and what its breath woke in them is theirs to keep
-            TruePotential.victory(server, this, this.arenaCentre());
-        }
-        if (this.dragonDeathTime == 200 && this.level() instanceof ServerLevel server) {
-            CourtEnd.victory(server);
+            TruePotential.victory(level, this, centre);
+            CourtEnd.victory(level);
+            this.remove(RemovalReason.KILLED);
+            this.gameEvent(net.minecraft.world.level.gameevent.GameEvent.ENTITY_DIE);
         }
     }
 

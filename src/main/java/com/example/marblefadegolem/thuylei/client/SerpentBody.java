@@ -55,4 +55,9 @@ public interface SerpentBody {
     }
 
     Level level();
+
+    /** Ticks since it began to burst apart as it dies, or below 0 while it is whole. */
+    default float ruin(float partialTick) {
+        return -1.0F;
+    }
 }

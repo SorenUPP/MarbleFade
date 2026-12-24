@@ -16,5 +16,11 @@
     "sounds": [
       "marblefadegolem:thuylei/wyrm_thunder"
     ]
+  },
+  "wyrm_rise_roar": {
+    "subtitle": "subtitles.marblefadegolem.wyrm_rise_roar",
+    "sounds": [
+      "marblefadegolem:thuylei/wyrm_rise_roar"
+    ]
   }
 }

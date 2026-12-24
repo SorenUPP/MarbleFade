@@ -45,6 +45,33 @@ public class SerpentTrail {
         }
     }
 
+    /** Turns it toward the given way whether it moves or not, at the given rate each tick. */
+    public void face(Vec3 way, float rate) {
+        if (way.lengthSqr() > 1.0E-6) {
+            this.heading = this.heading.lerp(way.normalize(), rate).normalize();
+        }
+    }
+
+    /** Whether the given place is further than the given distance from where it last was. */
+    public boolean jumped(Vec3 at, double distance) {
+        Vec3 last = this.points.peekFirst();
+        return last != null && last.distanceToSqr(at) > distance * distance;
+    }
+
+    /** Forgets where it has been, so that its body runs straight back from the given way it now faces. */
+    public void reset(Vec3 facing) {
+        this.points.clear();
+        if (facing.lengthSqr() > 1.0E-6) {
+            this.heading = facing.normalize();
+            this.headingO = this.heading;
+        }
+    }
+
+    /** Whether it remembers nowhere at all yet. */
+    public boolean blank() {
+        return this.points.isEmpty();
+    }
+
     public boolean isEmpty() {
         return this.points.size() < 2;
     }

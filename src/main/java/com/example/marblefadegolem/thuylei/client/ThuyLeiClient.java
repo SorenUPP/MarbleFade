@@ -9,6 +9,7 @@ import net.neoforged.neoforge.common.NeoForge;
 /** Client side setup for Thuy Lei's fight. */
 public class ThuyLeiClient {
     public static void register(IEventBus modEventBus) {
+        SunGlare.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(SkyCinema::tick);
         NeoForge.EVENT_BUS.addListener(SkyCinema::draw);
         NeoForge.EVENT_BUS.addListener(SkyCinema::distance);

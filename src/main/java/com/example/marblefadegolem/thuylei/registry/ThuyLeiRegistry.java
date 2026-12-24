@@ -96,7 +96,7 @@ public class ThuyLeiRegistry {
             ModRegistries.ENTITY_TYPES.register("thuy_lei_wyrm",
                     () -> EntityType.Builder.<ThuyLeiWyrm>of(ThuyLeiWyrm::new, MobCategory.MONSTER)
                             .sized(16.0F, 8.0F)
-                            .clientTrackingRange(10)
+                            .clientTrackingRange(16)
                             // Sent every tick: the body is strung along where it has been, so gaps show as stutter
                             .updateInterval(1)
                             .fireImmune()
@@ -152,6 +152,11 @@ public class ThuyLeiRegistry {
     public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> WYRM_ROAR =
             ModRegistries.SOUNDS.register("wyrm_roar", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
                     ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "wyrm_roar")));
+
+    /** The roar it gives as it rears up gigantic at the end of its death. */
+    public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> WYRM_RISE_ROAR =
+            ModRegistries.SOUNDS.register("wyrm_rise_roar", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(
+                    ResourceLocation.fromNamespaceAndPath(MarbleFadeGolem.MODID, "wyrm_rise_roar")));
 
     /** The thunder in its voice as it breathes lightning into the sky. */
     public static final DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> WYRM_THUNDER =

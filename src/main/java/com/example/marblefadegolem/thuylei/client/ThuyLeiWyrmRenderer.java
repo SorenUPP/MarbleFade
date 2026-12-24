@@ -39,16 +39,111 @@ public class ThuyLeiWyrmRenderer extends EntityRenderer<ThuyLeiWyrm> {
     @Override
     public void render(ThuyLeiWyrm dragon, float yaw, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffer, int light) {
+        if (dragon.hidden(partialTick)) {
+            return;
+        }
         this.model.render(new Pose(dragon), partialTick, poseStack, buffer, light);
+        this.fire(dragon, partialTick, poseStack, buffer);
         this.shockwave(dragon, partialTick, dragon.getPosition(partialTick), poseStack, buffer);
         super.render(dragon, yaw, partialTick, poseStack, buffer, light);
     }
+
+    /**
+     * Its last fire: gathered in its jaws until it blazes like the sun, then going off, swelling out as a ball of white
+     * fire and fading away.
+     */
+    private void fire(ThuyLeiWyrm dragon, float partialTick, PoseStack poseStack, MultiBufferSource buffer) {
+        float charge = dragon.charge(partialTick);
+        float since = dragon.ruin(partialTick) - ThuyLeiWyrm.HEAD_BURST;
+        if (since >= 0.0F) {
+            this.blast(dragon, since, partialTick, poseStack, buffer);
+        }
+        float radius;
+        float alpha = 1.0F;
+        if (charge >= 0.0F) {
+            radius = (float) ThuyLeiWyrm.fireRadius(charge, dragon.scale(partialTick));
+        } else if (since >= 0.0F && since < BLAST) {
+            float u = since / BLAST;
+            charge = 1.0F;
+            radius = (float) ThuyLeiWyrm.fireRadius(1.0F, dragon.scale(partialTick)) * (1.0F + 2.2F * Mth.sqrt(u));
+            alpha = (1.0F - u) * (1.0F - u);
+        } else {
+            return;
+        }
+        Vec3 at = dragon.fireCentre(charge, partialTick).subtract(dragon.getPosition(partialTick));
+        poseStack.pushPose();
+        poseStack.translate(at.x, at.y, at.z);
+        Fireball.render(poseStack, buffer.getBuffer(RenderType.lightning()), radius, charge,
+                dragon.tickCount + partialTick, alpha, this.entityRenderDispatcher.cameraOrientation());
+        poseStack.popPose();
+    }
+
+    /**
+     * What goes on round the ball of fire once it goes off: shockwaves rushing out, flat and toward whoever watches,
+     * burning pieces thrown every way, and smaller blasts bursting round it one after another.
+     */
+    private void blast(ThuyLeiWyrm dragon, float since, float partialTick, PoseStack poseStack,
+                       MultiBufferSource buffer) {
+        float r = (float) ThuyLeiWyrm.fireRadius(1.0F, dragon.scale(partialTick));
+        float age = dragon.tickCount + partialTick;
+        VertexConsumer consumer = buffer.getBuffer(RenderType.lightning());
+        Vec3 at = dragon.fireCentre(1.0F, partialTick).subtract(dragon.getPosition(partialTick));
+        poseStack.pushPose();
+        poseStack.translate(at.x, at.y, at.z);
+        // Two shockwaves, the second a little behind the first
+        for (int wave = 0; wave < 2; wave++) {
+            float u = (since - wave * 5.0F) / 40.0F;
+            if (u < 0.0F || u >= 1.0F) {
+                continue;
+            }
+            float reach = r * (1.0F + 9.0F * (float) Math.pow(u, 0.6));
+            float fade = (float) Math.pow(1.0F - u, 1.5);
+            poseStack.pushPose();
+            poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(90.0F));
+            Fireball.ring(consumer, poseStack.last(), reach, r * 0.5F * (1.0F - 0.6F * u), 0xFFC8C8, 0.8F * fade);
+            poseStack.popPose();
+            poseStack.pushPose();
+            poseStack.mulPose(this.entityRenderDispatcher.cameraOrientation());
+            Fireball.ring(consumer, poseStack.last(), reach * 0.8F, r * 0.3F * (1.0F - 0.6F * u), 0xFF4050,
+                    0.5F * fade);
+            poseStack.popPose();
+        }
+        float flown = Math.min(1.0F, since / 35.0F);
+        Fireball.debris(consumer, poseStack.last(), r, (float) Math.sqrt(flown), (1.0F - flown) * (1.0F - flown));
+        for (int i = 0; i < ThuyLeiWyrm.AFTERSHOCKS; i++) {
+            float v = (since - ThuyLeiWyrm.aftershockAt(i)) / 14.0F;
+            if (v < 0.0F || v >= 1.0F) {
+                continue;
+            }
+            Vec3 spot = ThuyLeiWyrm.aftershockSpot(i).scale(r);
+            poseStack.pushPose();
+            poseStack.translate(spot.x, spot.y, spot.z);
+            Fireball.render(poseStack, consumer, r * 0.45F * (0.4F + 0.6F * Mth.sqrt(v)), 0.65F, age + i * 7.0F,
+                    (1.0F - v) * (1.0F - v), this.entityRenderDispatcher.cameraOrientation());
+            poseStack.popPose();
+        }
+        poseStack.popPose();
+    }
+
+    /** How long the ball of its fire takes to swell out and fade once it goes off. */
+    private static final float BLAST = 30.0F;
 
     /** The dragon as its body is drawn: what it does in each of its moves. */
     private record Pose(ThuyLeiWyrm dragon) implements SerpentBody {
         @Override
         public float size() {
-            return SerpentModel.SIZE;
+            return SerpentModel.SIZE * this.dragon.scale(net.minecraft.client.Minecraft.getInstance()
+                    .getTimer().getGameTimeDeltaPartialTick(false));
+        }
+
+        @Override
+        public float ruin(float partialTick) {
+            return this.dragon.ruin(partialTick);
+        }
+
+        @Override
+        public double lookReach() {
+            return 20.0 * this.dragon.scale(1.0F);
         }
 
         @Override
@@ -136,6 +231,11 @@ public class ThuyLeiWyrmRenderer extends EntityRenderer<ThuyLeiWyrm> {
 
     /** How far its glow flares past its slow pulse: as it gathers its roar, throws its bolts and breathes. */
     private static float glowFlare(ThuyLeiWyrm dragon, float age, float partialTick) {
+        if (dragon.isDeadOrDying()) {
+            // Burning up as it dies, white hot as it breaks
+            float t = dragon.dragonDeathTime + partialTick;
+            return t > ThuyLeiWyrm.FLOAT ? 0.7F + 0.3F * Mth.sin(age * 1.5F) : 0.4F + 0.2F * Mth.sin(age * 0.6F);
+        }
         float t = dragon.moveTicks(partialTick);
         return switch (dragon.move()) {
             case ThuyLeiWyrm.ROAR -> t < ThuyLeiWyrm.ROAR_AT ? t / ThuyLeiWyrm.ROAR_AT
@@ -150,6 +250,16 @@ public class ThuyLeiWyrmRenderer extends EntityRenderer<ThuyLeiWyrm> {
 
     /** How wide its jaws are thrown open for its moves, from shut to as wide as they go. */
     private static float gape(ThuyLeiWyrm dragon, float partialTick) {
+        if (dragon.isDeadOrDying()) {
+            // A roar as it comes up out of the deep; then jaws wide open as it rears and breaks
+            float t = dragon.dragonDeathTime + partialTick;
+            float rise = ThuyLeiWyrm.FLOAT + ThuyLeiWyrm.DIP;
+            if (t >= rise) {
+                return Mth.clamp((t - rise) / 12.0F, 0.0F, 1.0F);
+            }
+            float roar = Mth.sin(Mth.clamp((t - ThuyLeiWyrm.VANISH) / 30.0F, 0.0F, 1.0F) * Mth.PI);
+            return 0.9F * roar;
+        }
         float t = dragon.moveTicks(partialTick);
         switch (dragon.move()) {
             case ThuyLeiWyrm.ROAR -> {

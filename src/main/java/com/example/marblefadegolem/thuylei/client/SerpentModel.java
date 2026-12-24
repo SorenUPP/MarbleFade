@@ -71,6 +71,7 @@ public class SerpentModel {
     private float cycle;
     private float grounded;
     private float seated;
+    private float ruin;
 
     private SerpentModel(ResourceManager resources) {
         JsonObject json;
@@ -175,6 +176,7 @@ public class SerpentModel {
         float glide = body.glide();
         this.grounded = body.grounded();
         this.seated = body.seated();
+        this.ruin = body.ruin(partialTick);
         float flare = body.flare();
         float dive = Math.max(body.dive(), this.grounded);
         // Harder waves climbing; all but still, just rippling, gliding or diving
@@ -203,15 +205,17 @@ public class SerpentModel {
         if (first <= 0) {
             this.place(body, -HEAD, partialTick, origin, this.head, poseStack);
             this.turnHead(body, age, partialTick, poseStack);
-            this.head.render(poseStack, solid, light, overlay, -1);
-            this.jaw.render(poseStack, solid, light, overlay, -1);
-            chain(this.rightWhisker, poseStack, solid, light, overlay);
-            chain(this.leftWhisker, poseStack, solid, light, overlay);
-            this.eyes.render(poseStack, buffer.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)),
-                    LightTexture.FULL_BRIGHT, overlay, -1);
-            if (this.headGlow != null) {
-                this.headGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(TEXTURE)), LightTexture.FULL_BRIGHT,
-                        overlay, glowColour(glowAt(body, age, partialTick, 0.0F)));
+            if (this.shatter(-1, this.head, poseStack)) {
+                this.head.render(poseStack, solid, light, overlay, -1);
+                this.jaw.render(poseStack, solid, light, overlay, -1);
+                chain(this.rightWhisker, poseStack, solid, light, overlay);
+                chain(this.leftWhisker, poseStack, solid, light, overlay);
+                this.eyes.render(poseStack, buffer.getBuffer(RenderType.entityTranslucentEmissive(TEXTURE)),
+                        LightTexture.FULL_BRIGHT, overlay, -1);
+                if (this.headGlow != null) {
+                    this.headGlow.render(poseStack, buffer.getBuffer(RenderType.eyes(TEXTURE)),
+                            LightTexture.FULL_BRIGHT, overlay, glowColour(glowAt(body, age, partialTick, 0.0F)));
+                }
             }
             poseStack.popPose();
             solid = buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
@@ -219,6 +223,10 @@ public class SerpentModel {
 
         for (int i = Math.max(0, first); i < SEGMENTS; i++) {
             this.place(body, -HEAD + (NECK + i * STEP) * SIZE, partialTick, origin, this.segments[i], poseStack);
+            if (!this.shatter(i, this.segments[i], poseStack)) {
+                poseStack.popPose();
+                continue;
+            }
             this.segments[i].render(poseStack, solid, light, overlay, -1);
             if (i == SHOULDER) {
                 for (int lane = 0; lane < 2; lane++) {
@@ -243,10 +251,46 @@ public class SerpentModel {
                 continue;
             }
             this.place(body, -HEAD + (NECK + i * STEP) * SIZE, partialTick, origin, this.segments[i], poseStack);
+            if (!this.shatter(i, this.segments[i], poseStack)) {
+                poseStack.popPose();
+                continue;
+            }
             this.segmentGlow[i].render(poseStack, lit, LightTexture.FULL_BRIGHT, overlay,
                     glowColour(glowAt(body, age, partialTick, i)));
             poseStack.popPose();
         }
+    }
+
+    /**
+     * As it dies it bursts apart from the tail up, the head last: a piece that has burst is thrown out and up,
+     * tumbling and shrinking away to nothing. Moves the pose for the given segment, or -1 for the head, the way its
+     * piece is thrown, or says it is gone and should not be drawn.
+     */
+    private boolean shatter(int index, QuadPart part, PoseStack poseStack) {
+        if (this.ruin < 0.0F) {
+            return true;
+        }
+        float age = this.ruin - ThuyLeiWyrm.burstAt(index);
+        if (age < 0.0F) {
+            return true;
+        }
+        if (age >= ThuyLeiWyrm.PIECE) {
+            return false;
+        }
+        // Each piece its own way, the same every frame
+        float seed = index * 12.9898F + 4.1F;
+        float x = Mth.sin(seed * 1.7F);
+        float y = -0.6F - 0.4F * Mth.abs(Mth.sin(seed * 2.3F));
+        float z = Mth.sin(seed * 3.1F);
+        // Thrown far by the blast
+        float fly = age * (0.22F + 0.06F * Mth.abs(Mth.sin(seed)));
+        float shrink = 1.0F - (age / ThuyLeiWyrm.PIECE) * (age / ThuyLeiWyrm.PIECE);
+        Vector3f pivot = part.pivot;
+        poseStack.translate(pivot.x + x * fly, pivot.y + y * fly, pivot.z + z * fly);
+        poseStack.mulPose(Axis.of(new Vector3f(x, 0.7F, z).normalize()).rotation(age * 0.22F));
+        poseStack.scale(shrink, shrink, shrink);
+        poseStack.translate(-pivot.x, -pivot.y, -pivot.z);
+        return true;
     }
 
     /**
@@ -287,6 +331,7 @@ public class SerpentModel {
         link.yRot = side * (Mth.sin(age * 0.2F - lag) * 0.08F + Mth.sin(age * 0.53F - lag * 1.5F) * 0.025F) * grow;
         link.xRot = (Mth.sin(age * 0.17F - lag + 1.4F) * 0.065F + stroke * 0.03F) * grow;
     }
+
 
     /** Draws a chain of links, each carried along by every turn of the links before it. */
     private static void chain(QuadPart[] links, PoseStack poseStack, VertexConsumer consumer, int light, int overlay) {

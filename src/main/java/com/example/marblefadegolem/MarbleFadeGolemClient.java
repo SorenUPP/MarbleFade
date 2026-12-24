@@ -22,5 +22,6 @@ public class MarbleFadeGolemClient {
         RodoviaClient.register(modEventBus);
         ThuyLeiClient.register(modEventBus);
         com.example.marblefadegolem.milicia.client.MiliciaClient.register(modEventBus);
+        com.example.marblefadegolem.devarrow.client.DevArrowClient.register(modEventBus);
     }
 }
