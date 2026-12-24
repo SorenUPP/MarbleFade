@@ -10,8 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * The game offers no event between posing a player's model and drawing it, so the air strike's pose, and the one for
- * taking Thuy Lei's air combo, are added here.
+ * The game offers no event between posing a player's model and drawing it, so the air strike's pose, the one for
+ * taking Thuy Lei's air combo, and those of the sword abilities, are added here.
  */
 @Mixin(PlayerModel.class)
 public abstract class PlayerModelMixin<T extends LivingEntity> {
@@ -22,6 +22,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> {
         if (ageInTicks != 0.0F) {
             StrikeAnimation.apply((PlayerModel<?>) (Object) this, entity, limbSwingAmount, ageInTicks, headPitch);
             VictimAnimation.apply((PlayerModel<?>) (Object) this, entity, ageInTicks);
+            com.example.marblefadegolem.skills.client.SwordPose.apply((PlayerModel<?>) (Object) this, entity, ageInTicks);
         }
     }
 }

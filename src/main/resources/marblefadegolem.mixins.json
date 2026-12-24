@@ -4,6 +4,7 @@
   "package": "com.example.marblefadegolem.glacier.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "CameraMixin",
     "PlayerModelMixin"
   ],
   "injectors": {

@@ -33,6 +33,7 @@ public class MarbleFadeGolem {
         ThuyLeiRegistry.init();
         com.example.marblefadegolem.milicia.MiliciaRegistry.init();
         com.example.marblefadegolem.devarrow.DevArrowRegistry.init();
+        com.example.marblefadegolem.skills.Skills.register(modEventBus);
         ModRegistries.ENTITY_TYPES.register(modEventBus);
         ModRegistries.ITEMS.register(modEventBus);
         ModRegistries.PARTICLES.register(modEventBus);
@@ -48,6 +49,7 @@ public class MarbleFadeGolem {
         ModRegistries.FEATURES.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(BossLimit::onJoin);
         ArenaProtection.register();
+        com.example.marblefadegolem.shared.entity.Grip.register();
         CourtEnd.register();
         ArenaPost.register();
         StunnedEffect.register();

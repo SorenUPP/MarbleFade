@@ -3,7 +3,6 @@ package com.example.marblefadegolem.thuylei.client;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiDragon;
 import com.example.marblefadegolem.thuylei.entity.ThuyLeiSnare;
 import com.example.marblefadegolem.thuylei.registry.ThuyLeiRegistry;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -33,7 +32,6 @@ public class SkyCinema {
     private static float far;
     private static float lastFar;
 
-    private static CameraType before;
     private static int left;
     private static float bars;
     private static float lastBars;
@@ -43,14 +41,11 @@ public class SkyCinema {
         boolean caught = minecraft.player != null && (minecraft.player.hasEffect(ThuyLeiRegistry.LAUNCHED)
                 || minecraft.player.hasEffect(ThuyLeiRegistry.CRUSHED));
         if (caught) {
-            if (left == 0) {
-                before = minecraft.options.getCameraType();
-                minecraft.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-            }
             left = LINGER;
-        } else if (left > 0 && --left == 0) {
-            minecraft.options.setCameraType(before);
+        } else if (left > 0) {
+            left--;
         }
+        com.example.marblefadegolem.shared.client.ThirdPerson.hold("seized", left > 0, true);
         boolean held = minecraft.player != null && (minecraft.player.getVehicle() instanceof ThuyLeiDragon
                 || minecraft.player.getVehicle() instanceof ThuyLeiSnare);
         if (minecraft.player != null && minecraft.player.getVehicle() instanceof ThuyLeiSnare snare

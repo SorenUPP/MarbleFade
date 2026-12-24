@@ -455,6 +455,9 @@ public class ThuyLeiWyrm extends EnderDragon {
             return;
         }
         Vec3 before = this.position();
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel level && this.keepCourt(level)) {
+            return;
+        }
         super.aiStep();
         // The dragon's aiStep never reaches the usual server AI hook, so the bar is kept here
         if (!this.level().isClientSide) {
@@ -522,9 +525,40 @@ public class ThuyLeiWyrm extends EnderDragon {
         level.sendParticles(ParticleTypes.ELECTRIC_SPARK, mouth.x, mouth.y, mouth.z, 4, 0.5, 0.5, 0.5, 0.2);
     }
 
+    /** The last game time anyone was near it, or -1 before it has looked. */
+    private long alone = -1;
+
+    /**
+     * Left alone long enough, with no one near, he gives up this shape: back in his court as himself, whole again.
+     * Whether it has; kept by the game's clock, so time away from the End counts too.
+     */
+    private boolean keepCourt(ServerLevel level) {
+        long now = level.getGameTime();
+        if (this.alone >= 0 && now - this.alone > CourtEnd.ALONE) {
+            BlockPos home = this.getFightOrigin();
+            ThuyLei boss = ThuyLeiRegistry.THUY_LEI.get().create(level);
+            if (boss != null) {
+                boss.moveTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5, this.getYRot(), 0.0F);
+                boss.setPersistenceRequired();
+                level.addFreshEntity(boss);
+                CourtEnd.track(level, boss, home);
+                this.remove(RemovalReason.DISCARDED);
+                return true;
+            }
+        }
+        if (this.alone < 0 || CourtEnd.watched(this)) {
+            this.alone = now;
+        }
+        if (now % 20 == 0) {
+            CourtEnd.track(level, this, this.getFightOrigin());
+        }
+        return false;
+    }
+
     @Override
     public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putLong("Alone", this.alone);
         tag.putLong("Arena", this.getFightOrigin().asLong());
         tag.putBoolean("Cursed", this.cursed);
     }
@@ -536,6 +570,9 @@ public class ThuyLeiWyrm extends EnderDragon {
             this.setFightOrigin(BlockPos.of(tag.getLong("Arena")));
         }
         this.cursed = tag.getBoolean("Cursed");
+        if (tag.contains("Alone")) {
+            this.alone = tag.getLong("Alone");
+        }
     }
 
     private void fly(Vec3 before) {

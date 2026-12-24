@@ -130,6 +130,8 @@ public class ThuyLei extends Monster {
 
     @Nullable
     private net.minecraft.core.BlockPos home;
+    /** The last game time anyone was near him, or -1 before he has looked. */
+    private long alone = -1;
     private final ServerBossEvent bossEvent = new ServerBossEvent(
             this.getDisplayName(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
 
@@ -255,7 +257,50 @@ public class ThuyLei extends Monster {
         }
         if (this.level().isClientSide) {
             this.trailGhosts();
+        } else if (!this.isIllusion() && this.isAlive() && this.level() instanceof ServerLevel level) {
+            this.keepCourt(level);
         }
+    }
+
+    /**
+     * Left alone long enough, with no one near, he gathers himself: whole again, back where he stands, waiting. Kept
+     * by the game's clock, so time away from the End counts too.
+     */
+    private void keepCourt(ServerLevel level) {
+        long now = level.getGameTime();
+        if (this.alone >= 0 && now - this.alone > com.example.marblefadegolem.thuylei.world.CourtEnd.ALONE
+                && this.kick == NO_KICK) {
+            this.rest();
+            this.alone = now;
+        }
+        if (this.alone < 0 || com.example.marblefadegolem.thuylei.world.CourtEnd.watched(this)) {
+            this.alone = now;
+        }
+        if (now % 20 == 0) {
+            com.example.marblefadegolem.thuylei.world.CourtEnd.track(level, this, this.home());
+        }
+    }
+
+    /** Whole again and back home, the fight forgotten. */
+    public void rest() {
+        this.setHealth(this.getMaxHealth());
+        this.setTarget(null);
+        this.removeAllEffects();
+        this.attackers.clear();
+        this.setNoGravity(false);
+        this.setDeltaMovement(Vec3.ZERO);
+        this.fallDistance = 0.0F;
+        net.minecraft.core.BlockPos home = this.home();
+        if (this.distanceToSqr(Vec3.atBottomCenterOf(home)) > 4.0) {
+            this.teleportTo(home.getX() + 0.5, home.getY(), home.getZ() + 0.5);
+        }
+        this.bossEvent.setProgress(1.0F);
+    }
+
+    /** He keeps his court whatever the difficulty. */
+    @Override
+    public boolean shouldDespawnInPeaceful() {
+        return false;
     }
 
     /** Whether this is only a glitch copy of him. */
@@ -450,6 +495,7 @@ public class ThuyLei extends Monster {
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putLong("Home", this.home().asLong());
+        tag.putLong("Alone", this.alone);
     }
 
     @Override
@@ -457,6 +503,9 @@ public class ThuyLei extends Monster {
         super.readAdditionalSaveData(tag);
         if (tag.contains("Home")) {
             this.home = net.minecraft.core.BlockPos.of(tag.getLong("Home"));
+        }
+        if (tag.contains("Alone")) {
+            this.alone = tag.getLong("Alone");
         }
         // A save made while he was the dragon would leave him hanging
         this.setNoGravity(false);

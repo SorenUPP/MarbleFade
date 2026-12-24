@@ -70,5 +70,13 @@
   "item.marblefadegolem.bow_of_milicia.lock": "Locks onto what you aim at: its arrows never miss",
   "item.marblefadegolem.bow_of_milicia.use": "Aim near a target while drawing to lock on",
   "item.marblefadegolem.dev_arrow": "Dev Arrow",
+  "key.marblefadegolem.sword_arts": "Sword Arts",
+  "key.marblefadegolem.ground_slam": "Ground Slam",
+  "key.marblefadegolem.blade_bending": "Blade Bending",
+  "entity.marblefadegolem.blade_storm": "Blade Bending",
+  "key.marblefadegolem.returning_blade": "Returning Blade",
+  "key.marblefadegolem.riposte": "Riposte",
+  "key.marblefadegolem.thousand_cuts": "Thousand Cuts",
+  "entity.marblefadegolem.thrown_blade": "Returning Blade",
   "entity.marblefadegolem.dev_arrow": "Dev Arrow"
 }

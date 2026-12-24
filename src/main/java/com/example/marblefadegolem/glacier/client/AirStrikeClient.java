@@ -7,7 +7,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -37,7 +36,6 @@ public class AirStrikeClient {
     /** How long the key is down before the view draws back to show the charge. */
     private static final int WATCH_AFTER = 5;
     /** The view to go back to once the strike is over, or null while it has not been changed. */
-    private static CameraType before;
 
     static void register(IEventBus modEventBus) {
         modEventBus.addListener((RegisterKeyMappingsEvent event) -> event.register(KEY));
@@ -63,10 +61,6 @@ public class AirStrikeClient {
             AirStrike.SHOWN.clear();
             AirStrike.CHARGING.clear();
             held = 0;
-            if (before != null) {
-                Minecraft.getInstance().options.setCameraType(before);
-                before = null;
-            }
         });
     }
 
@@ -142,13 +136,7 @@ public class AirStrikeClient {
                 || spent && AirStrike.CHARGING.containsKey(player.getId())
                         && player.level().getGameTime() - AirStrike.CHARGING.get(player.getId()).began() < AirStrike.HOLD + 20
                         && AirStrike.CHARGING.get(player.getId()).released() < 0;
-        if (watching && before == null) {
-            before = minecraft.options.getCameraType();
-            minecraft.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-        } else if (!watching && before != null) {
-            minecraft.options.setCameraType(before);
-            before = null;
-        }
+        com.example.marblefadegolem.shared.client.ThirdPerson.hold("air_strike", watching, true);
     }
 
     /** The star of spears over each one that is calling the strike, unfolding as it charges and emptying as it rains. */

@@ -18,10 +18,13 @@ public class MarbleFadeGolemClient {
         NeoForge.EVENT_BUS.addListener(SlamShake::shake);
         NeoForge.EVENT_BUS.addListener(BossBars::render);
         NeoForge.EVENT_BUS.addListener(BossBars::startFrame);
+        com.example.marblefadegolem.shared.client.ThirdPerson.register();
         GlacierClient.register(modEventBus);
         RodoviaClient.register(modEventBus);
         ThuyLeiClient.register(modEventBus);
         com.example.marblefadegolem.milicia.client.MiliciaClient.register(modEventBus);
         com.example.marblefadegolem.devarrow.client.DevArrowClient.register(modEventBus);
+        com.example.marblefadegolem.skills.client.SkillsClient.register();
+        com.example.marblefadegolem.skills.client.AbilityClient.register(modEventBus);
     }
 }

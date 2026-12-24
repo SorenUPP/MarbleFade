@@ -3,7 +3,6 @@ package com.example.marblefadegolem.thuylei.client;
 import com.example.marblefadegolem.thuylei.potential.TruePotential;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -50,7 +49,6 @@ public class TruePotentialClient {
     private static boolean spent;
     private static long lastBolt;
     /** The view to go back to once out of the shape, or null while it has not been changed. */
-    private static CameraType before;
 
     static void register(IEventBus modEventBus) {
         modEventBus.addListener((RegisterKeyMappingsEvent event) -> event.register(KEY));
@@ -77,10 +75,6 @@ public class TruePotentialClient {
             TruePotential.woken = false;
             SERPENTS.clear();
             held = 0;
-            if (before != null) {
-                Minecraft.getInstance().options.setCameraType(before);
-                before = null;
-            }
         });
     }
 
@@ -165,17 +159,8 @@ public class TruePotentialClient {
      * they had before comes back.
      */
     private static void view(Minecraft minecraft, LocalPlayer player) {
-        if (TruePotential.shifted(player)) {
-            if (before == null) {
-                before = minecraft.options.getCameraType();
-            }
-            if (minecraft.options.getCameraType().isFirstPerson()) {
-                minecraft.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-            }
-        } else if (before != null) {
-            minecraft.options.setCameraType(before);
-            before = null;
-        }
+        com.example.marblefadegolem.shared.client.ThirdPerson.hold("true_potential", TruePotential.shifted(player),
+                false);
     }
 
     /** Crimson embers drifting off the body, and now and then a spark. */
